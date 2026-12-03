@@ -1,0 +1,7 @@
+{
+  "comment": "Linear State Forking Router head over the 19 public kinematic-monitor features (see rua_dualmode/monitor/kinematic.py:feature_vector). Replace with the head fitted by rua_dualmode.router.selector / online_router_rl.",
+  "feature_version": "kinematic_v2_1",
+  "w": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+  "b": 1.0,
+  "threshold": 0.0
+}

@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rua-dualmode"
+version = "0.1.0"
+description = "RUA-DualMode: a single VLA backbone with zero-drift ACT / Code-Agent dual modes, zero-privilege 3D harness and State Forking Router"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "SanMumumu" }]
+dependencies = [
+  "numpy>=1.24",
+  "scipy>=1.10",
+  "pillow>=10.0",
+  "pyyaml>=6.0",
+  "jsonschema>=4.0",
+]
+
+[project.optional-dependencies]
+policy = [
+  "torch>=2.4",
+  "transformers>=4.57",
+  "peft>=0.13",
+  "accelerate>=0.34",
+  "omegaconf>=2.3",
+  "safetensors>=0.4",
+]
+robotwin = ["h5py>=3.10", "opencv-python>=4.9", "trimesh>=4.0", "open3d>=0.18"]
+libero = ["robosuite==1.4.0", "mujoco>=3.2", "bddl==1.0.1", "gym==0.25.2", "h5py>=3.10", "opencv-python>=4.9"]
+dev = ["pytest>=7.4"]
+
+[project.urls]
+Repository = "https://github.com/SanMumumu/RUA-DualMode"
+
+[tool.setuptools.packages.find]
+include = ["rua_dualmode*", "benchmarks*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

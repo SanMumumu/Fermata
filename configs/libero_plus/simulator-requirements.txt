@@ -1,0 +1,30 @@
+# Linux x86_64, CPython 3.10. Dedicated Plus interpreter only.
+# LIBERO-plus and CaPtain-Harness are imported from the pinned source roots.
+-r simulator-constraints.txt
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.5.1+cpu
+numpy==1.24.4
+robosuite==1.4.0
+mujoco==3.2.3
+bddl==1.0.1
+future==0.18.2
+numba==0.58.1
+llvmlite==0.41.1
+scipy==1.10.1
+scikit-image==0.21.0
+opencv-python==4.11.0.86
+Wand==0.6.13
+gym==0.25.2
+cloudpickle==2.2.1
+easydict==1.9
+matplotlib==3.7.5
+Pillow==10.4.0
+PyYAML==6.0.2
+jsonschema==4.23.0
+imageio==2.34.2
+imageio-ffmpeg==0.5.1
+tiktoken==0.12.0
+h5py==3.10.0
+termcolor==2.4.0
+trimesh==4.5.3
+requests==2.32.3

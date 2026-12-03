@@ -1,0 +1,10 @@
+{
+  "tiers": [["Robot", "Layout"], ["Camera"], ["Language", "Lighting", "Background", "Sensor Noise"]],
+  "baselines": {"B0": "always_act", "B1": "always_agent", "B2": "fixed_agent_then_act", "B3": "stall", "B4": "validated_advantage"},
+  "diagnostics": {"R244": "legacy_ridge_244_once"},
+  "settings": ["zero_shot", "adapted"],
+  "seed": 7, "init_index": 0, "trials_per_instance": 1, "warmup": 10,
+  "control_hz": 20, "max_ticks": {"libero_spatial": 220, "libero_object": 280, "libero_goal": 300, "libero_10": 520},
+  "time_weight": 0.05, "stall_window_chunks": 3, "stall_translation_m": 0.005,
+  "stall_command_norm": 0.1, "min_confidence": 0.9, "handoffs": 1
+}

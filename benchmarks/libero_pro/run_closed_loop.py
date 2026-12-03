@@ -1,0 +1,16 @@
+"""Experiment 2 on LIBERO-Pro: single-model dual-mode end-to-end closed-loop evaluation.
+
+Example::
+
+    python -m benchmarks.libero_pro.run_closed_loop --num-gpus 8 --mode dual \\
+        --checkpoint $CHECKPOINT_DIR/Qwen3-VL-OFT-LIBERO-4in1/checkpoints/steps_50000_pytorch_model.pt \\
+        --adapter $CHECKPOINT_DIR/code_lora_libero/adapter --init-states 0:50 --output runs/libero_pro_closed_loop
+
+Use ``--mode act_only`` (same command) for the ACT-only baseline.
+"""
+
+from benchmarks.common.runner import closed_loop_main
+from benchmarks.libero_pro.adapter import add_args, make_env
+
+if __name__ == "__main__":
+    closed_loop_main(__doc__, make_env, "rua_dualmode.server.policies:libero_dual_policy", add_args)

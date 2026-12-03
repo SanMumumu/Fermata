@@ -1,0 +1,72 @@
+{
+  "run_root": "${RUN_DIR}/robotwin",
+  "robotwin_root": "${ROBOTWIN_ROOT}",
+  "starvla_root": "${STARVLA_ROOT}",
+  "checkpoint_repo": "StarVLA/Qwen3-VL-OFT-RoboTwin2-All",
+  "checkpoint_file": "checkpoints/steps_140000_pytorch_model.pt",
+  "tasks": [
+    "hanging_mug",
+    "open_microwave"
+  ],
+  "historical_baseline": {
+    "hanging_mug": {
+      "demo_clean": 0.34,
+      "demo_randomized": 0.29
+    },
+    "open_microwave": {
+      "demo_clean": 0.28,
+      "demo_randomized": 0.39
+    }
+  },
+  "baseline_evaluation_allowed": false,
+  "training_seed_start": 2000,
+  "development_candidate_seed_start": 100000,
+  "formal_policy_seed": 1,
+  "formal_candidate_seed_start": 200000,
+  "action_dim": 14,
+  "action_horizon": 50,
+  "image_size": [
+    224,
+    224
+  ],
+  "camera_order": [
+    "head_camera",
+    "left_camera",
+    "right_camera"
+  ],
+  "embodiment_key": "new_embodiment",
+  "action_to_robotwin": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    12,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    13
+  ],
+  "robotwin_to_action": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    6,
+    13
+  ],
+  "initial_source_successes_per_task": 40,
+  "initial_bridge_successes_per_task": 80
+}

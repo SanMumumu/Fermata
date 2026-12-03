@@ -1,0 +1,31 @@
+{
+  "default": "deny",
+  "permit_scope": "LIBERO-Plus",
+  "source_checkout": "${LIBERO_PLUS_ROOT}",
+  "sim_prefix": "envs/libero-plus",
+  "policy_prefix": "envs/policy",
+  "libero_revision": "4976dc30028e805ff8094b55501d532c48fec182",
+  "vlact_reference": "4c41b666228b70d8ae166bb65ac8f6b392ea7919",
+  "task_classification_sha256": "faa87cce3e3ba434da01df7c77523a391b5f2912e4774330b0aa1be5f6a999e6",
+  "suite_map_sha256": "41640d2f542169b400be7e94249e3b1f862e7500745dc318bab49b19576b31ac",
+  "assets_revision": "dd2bd61b7d9a6fef1abc52d606e983b41886a149",
+  "assets_zip_sha256": "96764a4bfbdaea98d4411598caeab235458318fe0f549611b93d1a323027b3cf",
+  "assets_zip_bytes": 6395849578,
+  "harness": "third_party/CaPtain/harness",
+  "harness_revision": "de38d6d63b710caf356320a3c046b72b6d299514",
+  "rpc_url": "http://127.0.0.1:20771",
+  "rpc_timeout_s": 60,
+  "reconnects": 1,
+  "wall_budget_s": 600,
+  "max_option_requests": 5,
+  "always_agent_requests": 60,
+  "adapters": {
+    "normal": ["runs/oft_qwen_50k_01/semantic_OFT/step_736", "85325bb65fd2f5e91b0859c5b1099052ce5106f7940c2c727bbc1a760c9af259"],
+    "recovery": ["runs/oft_qwen_50k_01/center_tuned/step_455", "fca13a801b135b096d9a231afce75c7d566a645e42db2e141907392eb76ed6cd"]
+  },
+  "adapter_config_sha256": {"normal": "0f64dc9666d1a26f9c1e35fd1d8e51dd9c62fb42fc4d20451ed7b1fc03db887f", "recovery": "0f64dc9666d1a26f9c1e35fd1d8e51dd9c62fb42fc4d20451ed7b1fc03db887f"},
+  "perception_launch_sha256": {"molmo": "e78d948807e7aafcbcebd477cbd36edacf99bae4ac1dbf62ba47ad2016d50216", "sam3": "369af9ae5df1db07d5c32305377dbd9d1efdc58705562cc901d04f5b3320c36a"},
+  "perception": {"molmo": "http://127.0.0.1:21122/v1", "sam3": "http://127.0.0.1:21114"},
+  "action_contract": "OFT-50K/libero_actions/OSC_POSE/20Hz/8x7/v1",
+  "observation_contract": "Plus-ControlEnv/256x256/OFT-rot180/Harness-top-left/current-RGBD/v1"
+}

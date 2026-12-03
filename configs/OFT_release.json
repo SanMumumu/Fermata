@@ -1,0 +1,34 @@
+{
+  "repo": "StarVLA/Qwen3-VL-OFT-LIBERO-4in1",
+  "revision": "39177146f142f8805d86fcc29d2a17c2228e6073",
+  "files": {
+    "summary.jsonl": {
+      "bytes": 85,
+      "sha256": "3e2a904b2d194e202dded553a3784303695407b6d7f06bed9e00738d1739476b"
+    },
+    "config.yaml": {
+      "bytes": 1290,
+      "sha256": "495392b9059ebd90bed235c9eb327d66665d425f13166001e6ee5bb82ffd1097"
+    },
+    ".gitattributes": {
+      "bytes": 1519,
+      "sha256": "11ad7efa24975ee4b0c3c3a38ed18737f0658a5f75a0a96787b576a78a023361"
+    },
+    "run_libero_train.sh": {
+      "bytes": 2567,
+      "sha256": "41d6e964cf2ee8bb3de41cf02a29ba2bf75b92c48e0c3dc060baa7fa0edc8912"
+    },
+    "dataset_statistics.json": {
+      "bytes": 2905,
+      "sha256": "64bb15c9525653c8efc476496d2a0e43d678401bc4ccc65b61fa6e314c836687"
+    },
+    "README.md": {
+      "bytes": 3823,
+      "sha256": "16f5b278e281e94a8a07f8a025960ed90675d757fb7a96a49f0fbc46efc90d3e"
+    },
+    "checkpoints/steps_50000_pytorch_model.pt": {
+      "bytes": 9785061050,
+      "sha256": "80d7a2ab0b033ce49d84070eb1124a2f9718e5b1f0ef8e2db6e4c44478b05df9"
+    }
+  }
+}

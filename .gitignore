@@ -1,0 +1,43 @@
+# ---- weights / checkpoints ----
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.ckpt
+*.onnx
+checkpoints/
+models/
+
+# ---- data / rollouts ----
+*.h5
+*.hdf5
+*.npz
+*.npy
+*.pkl
+*.mp4
+*.jsonl
+data/
+datasets_cache/
+cache/
+
+# ---- logs / outputs ----
+*.log
+runs/
+logs/
+outputs/
+wandb/
+
+# ---- third-party checkouts ----
+third_party/
+
+# ---- local environment ----
+envs/env.sh
+.env
+.venv*/
+*.egg-info/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store
+core.*

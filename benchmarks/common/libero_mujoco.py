@@ -1,0 +1,234 @@
+"""Single-arm LIBERO-family (robosuite / MuJoCo, Franka Panda) base adapter.
+
+Shared by :mod:`benchmarks.libero_pro` and :mod:`benchmarks.libero_plus`.  Subclasses only
+choose how suites/tasks are enumerated (``benchmark_module`` / ``suite_names``) and may
+override :meth:`make_env` for benchmark-specific perturbations.
+
+* Snapshot / restore uses ``sim.get_state().flatten()`` -> ``set_state_from_flattened`` (bit-exact).
+* Agent mode executes the harness tool vocabulary (``move``/``move_to``/``gripper``/``grasp_3d``/
+  ``place_3d``/``nudge_3d``/``return_act``) with OSC_POSE delta control from public
+  proprioception only.  Visual grounding (``ground``) is delegated to :attr:`grounder` if set.
+"""
+
+from __future__ import annotations
+
+import importlib
+import os
+from typing import Any, Callable
+
+import numpy as np
+
+from benchmarks.common.adapter import PublicObservation, SimEnvAdapter
+
+MAX_STEPS = {"libero_spatial": 220, "libero_object": 280, "libero_goal": 300, "libero_10": 520, "libero_90": 400}
+
+
+class LiberoMujocoAdapter(SimEnvAdapter):
+    arms = ("arm",)
+    chunk_steps = 8
+    #: python module exposing ``benchmark`` + ``get_libero_path`` (LIBERO API)
+    libero_module = "libero.libero"
+    #: OSC_POSE delta scale: one unit of action moves ~ this many metres per control step
+    osc_pos_scale_m = 0.015
+    camera_names = ("agentview_image", "robot0_eye_in_hand_image")
+
+    def __init__(self, suites: list[str], resolution: int = 256, num_steps_wait: int = 10,
+                 grounder: Callable[[PublicObservation, list[str]], dict[str, Any]] | None = None) -> None:
+        self.lib = importlib.import_module(self.libero_module)
+        self.bench = importlib.import_module(self.libero_module + ".benchmark")
+        self.suites = suites
+        self.resolution = resolution
+        self.num_steps_wait = num_steps_wait
+        self.grounder = grounder
+        self._tasks: dict[str, tuple[str, int]] = {}
+        self._suite_objs: dict[str, Any] = {}
+        for suite in suites:
+            s = self.bench.get_benchmark_dict()[suite]()
+            self._suite_objs[suite] = s
+            for tid in range(s.n_tasks):
+                self._tasks[f"{suite}/{tid}"] = (suite, tid)
+        self.env = None
+        self.obs = None
+        self.t = 0
+        self.task = None
+        self.instruction = ""
+        self.home_eef = None
+
+    # ---------------- episode control ----------------
+    def task_names(self) -> list[str]:
+        return list(self._tasks)
+
+    def num_init_states(self, task: str) -> int:
+        suite, tid = self._tasks[task]
+        return len(self._suite_objs[suite].get_task_init_states(tid))
+
+    def max_steps(self, task: str) -> int:
+        suite = self._tasks[task][0]
+        for prefix, n in MAX_STEPS.items():
+            if suite.startswith(prefix):
+                return n
+        return int(os.environ.get("RUA_LIBERO_MAX_STEPS", 400))
+
+    def make_env(self, suite: str, tid: int, seed: int):
+        from libero.libero.envs import OffScreenRenderEnv
+
+        task = self._suite_objs[suite].get_task(tid)
+        bddl = os.path.join(self.lib.get_libero_path("bddl_files"), task.problem_folder, task.bddl_file)
+        env = OffScreenRenderEnv(bddl_file_name=bddl, camera_heights=self.resolution, camera_widths=self.resolution)
+        env.seed(seed)
+        return env, task.language
+
+    def reset(self, task: str, init_state: int, seed: int = 0) -> PublicObservation:
+        suite, tid = self._tasks[task]
+        if self.env is None or self.task != task:
+            if self.env is not None:
+                self.env.close()
+            self.env, self.instruction = self.make_env(suite, tid, seed)
+        self.task = task
+        self.env.reset()
+        states = self._suite_objs[suite].get_task_init_states(tid)
+        self.obs = self.env.set_init_state(states[init_state])
+        self.t = 0
+        for _ in range(self.num_steps_wait):  # let objects settle, as in the official evaluation
+            self.obs, _, _, _ = self.env.step([0, 0, 0, 0, 0, 0, -1])
+        self.home_eef = np.asarray(self.obs["robot0_eef_pos"], dtype=float).copy()
+        self._done = False
+        return self.public_observation()
+
+    def _public(self, raw: dict[str, Any]) -> tuple:
+        q = np.asarray(raw["robot0_joint_pos"], dtype=np.float32)
+        g = np.asarray(raw["robot0_gripper_qpos"], dtype=np.float32)
+        aperture = float(np.clip((g[0] - g[1]) / 0.08, 0.0, 1.0))
+        return np.r_[q, aperture].astype(np.float32), {"arm": np.asarray(raw["robot0_eef_pos"], dtype=float)}, {"arm": aperture}
+
+    def public_observation(self, substeps: list | None = None) -> PublicObservation:
+        images = {c: np.ascontiguousarray(self.obs[c][::-1, ::-1]) for c in self.camera_names if c in self.obs}
+        qpos, ee, grip = self._public(self.obs)
+        extra = {"eef_quat": np.asarray(self.obs["robot0_eef_quat"], dtype=float)}
+        if substeps:
+            extra["substeps"] = substeps
+        return PublicObservation(images=images, instruction=self.instruction, qpos=qpos, ee_xyz_m=ee,
+                                 gripper=grip, step=self.t, extra=extra)
+
+    def _step(self, action) -> None:
+        self.obs, _, done, _ = self.env.step(np.asarray(action, dtype=float).tolist())
+        self._done = self._done or bool(done)
+        self.t += 1
+
+    def step_action_chunk(self, chunk: np.ndarray) -> PublicObservation:
+        subs = []
+        horizon = self.max_steps(self.task)
+        for a in np.asarray(chunk, dtype=float):
+            if self._done or self.t >= horizon:
+                break
+            self._step(a)
+            subs.append(self._public(self.obs))
+        return self.public_observation(subs)
+
+    def success(self) -> bool:
+        return bool(self._done or self.env.check_success())
+
+    # ---------------- state forking ----------------
+    def snapshot(self) -> Any:
+        return {"sim": self.env.sim.get_state().flatten().copy(), "t": self.t, "obs": dict(self.obs),
+                "done": self._done, "home": self.home_eef.copy()}
+
+    def restore(self, state: Any) -> PublicObservation:
+        self.env.sim.set_state_from_flattened(state["sim"])
+        self.env.sim.forward()
+        self.t, self._done, self.home_eef = state["t"], state["done"], state["home"].copy()
+        try:
+            self.obs = self.env.env._get_observations(force_update=True)
+        except Exception:
+            self.obs = dict(state["obs"])
+        return self.public_observation()
+
+    # ---------------- agent mode ----------------
+    def _move_to(self, target_m: np.ndarray, grip: float, budget: int, tol_m: float = 0.004) -> int:
+        used = 0
+        while used < budget and not self._done:
+            err = np.asarray(target_m, dtype=float) - np.asarray(self.obs["robot0_eef_pos"], dtype=float)
+            if np.linalg.norm(err) < tol_m:
+                break
+            step = np.clip(err / self.osc_pos_scale_m, -1.0, 1.0)
+            self._step([*step, 0.0, 0.0, 0.0, grip])
+            used += 1
+        return used
+
+    def _gripper(self, close: bool, budget: int, steps: int = 12) -> int:
+        n = min(steps, budget)
+        for _ in range(n):
+            self._step([0, 0, 0, 0, 0, 0, 1.0 if close else -1.0])
+        return n
+
+    def _grip_cmd(self) -> float:
+        return 1.0 if self._public(self.obs)[2]["arm"] < 0.5 else -1.0
+
+    def execute_agent_decision(self, decision: dict[str, Any], budget_steps: int) -> dict[str, Any]:
+        used, receipts, ret = 0, [], False
+        for call in decision.get("calls", [])[:3]:
+            tool, left = call.get("tool"), budget_steps - used
+            if left <= 0 or self._done:
+                break
+            eef = np.asarray(self.obs["robot0_eef_pos"], dtype=float)
+            n, status = 0, "ok"
+            try:
+                if tool == "move":
+                    n = self._move_to(eef + np.asarray(call["delta_mm"], float) / 1000.0, self._grip_cmd(), left)
+                elif tool == "move_to":
+                    n = self._move_to(np.asarray(call["xyz_mm"], float) / 1000.0, self._grip_cmd(), left)
+                elif tool == "gripper":
+                    n = self._gripper(call.get("state") == "close", left)
+                elif tool == "grasp_3d":
+                    xyz = np.asarray(call["xyz_mm"], float) / 1000.0
+                    lift = float(call.get("lift_mm") or 60.0) / 1000.0
+                    n += self._gripper(False, left)
+                    n += self._move_to(xyz + [0, 0, 0.08], -1.0, left - n)
+                    n += self._move_to(xyz, -1.0, left - n)
+                    n += self._gripper(True, left - n)
+                    n += self._move_to(xyz + [0, 0, lift], 1.0, left - n)
+                    status = "grasped" if self._public(self.obs)[2]["arm"] > 0.02 else "empty_grasp"
+                elif tool == "place_3d":
+                    xyz = np.asarray(call["xyz_mm"], float) / 1000.0
+                    n += self._move_to(xyz + [0, 0, 0.08], 1.0, left)
+                    n += self._move_to(xyz, 1.0, left - n)
+                    n += self._gripper(False, left - n)
+                    n += self._move_to(xyz + [0, 0, 0.08], -1.0, left - n)
+                elif tool == "nudge_3d":
+                    start = np.asarray(call["start_xyz_mm"], float) / 1000.0
+                    n += self._move_to(start + [0, 0, 0.06], self._grip_cmd(), left)
+                    n += self._move_to(start, self._grip_cmd(), left - n)
+                    n += self._move_to(start + np.asarray(call["delta_mm"], float) / 1000.0, self._grip_cmd(), left - n)
+                    n += self._move_to(self.obs["robot0_eef_pos"] + np.array([0, 0, 0.06]), self._grip_cmd(), left - n)
+                elif tool == "ground" and self.grounder is not None:
+                    receipts.append({"tool": tool, **self.grounder(self.public_observation(), call.get("queries") or [])})
+                    continue
+                elif tool == "return_act":
+                    ret = True
+                elif tool in ("observe", "verify"):
+                    pass
+                else:
+                    status = "unsupported_tool"
+            except (KeyError, TypeError, ValueError) as exc:
+                status = f"invalid_call: {exc}"
+            used += n
+            receipts.append({"tool": tool, "status": status, "controls": n,
+                             "eef_mm": (np.asarray(self.obs["robot0_eef_pos"]) * 1000).round(1).tolist()})
+            if ret:
+                break
+        return {"controls": used, "return_act": ret, "receipts": receipts}
+
+    def canonical_reset(self, mode: str = "table_repaired") -> dict[str, Any]:
+        """Lift, then return the end effector to its post-settle home; gripper open unless holding."""
+        holding = mode == "in_hand_lifted"
+        grip = 1.0 if holding else -1.0
+        eef = np.asarray(self.obs["robot0_eef_pos"], dtype=float)
+        n = self._move_to(np.r_[eef[:2], max(eef[2], self.home_eef[2]) + 0.05], grip, 60)
+        n += self._move_to(self.home_eef + [0, 0, 0.05 if holding else 0.0], grip, 120)
+        if not holding:
+            n += self._gripper(False, 12)
+        return {"mode": mode, "controls": n}
+
+    def close(self) -> None:
+        if self.env is not None:
+            self.env.close()

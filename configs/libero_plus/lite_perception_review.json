@@ -1,0 +1,316 @@
+{
+  "method": "Codex visually marked approximate visible object rectangles from two unmarked public 256px frames and subject strings. Null means not independently identifiable or relation ambiguous. ID order shuffled with random.Random(5021), no success or tool point fields shown to reviewer. Public texture swatches consulted for packaging identity. Rectangle containment is approximate semantic agreement, not mask IoU or physical truth.",
+  "samples": [
+    {
+      "id": 1,
+      "arm": "003-v1-diverse-01/libero_goal-2155-40/A3",
+      "target": "cream cheese",
+      "agent_box_xyxy": [
+        197,
+        177,
+        220,
+        209
+      ],
+      "wrist_box_xyxy": [
+        0,
+        10,
+        40,
+        115
+      ],
+      "note": "blue cheese box, cropped in wrist"
+    },
+    {
+      "id": 2,
+      "arm": "003-v1-diverse-01/libero_goal-605-48/A3",
+      "target": "stove knob",
+      "agent_box_xyxy": [
+        165,
+        77,
+        190,
+        103
+      ],
+      "wrist_box_xyxy": null,
+      "note": "black stove knob behind burner"
+    },
+    {
+      "id": 3,
+      "arm": "003-v1-diverse-00/libero_goal-444-72/A3",
+      "target": "top drawer handle",
+      "agent_box_xyxy": [
+        67,
+        118,
+        82,
+        144
+      ],
+      "wrist_box_xyxy": null,
+      "note": "topmost drawer bar viewed edge-on"
+    },
+    {
+      "id": 4,
+      "arm": "001-pilot-teacher/libero_10-684-120/A3",
+      "target": "alphabet soup",
+      "agent_box_xyxy": null,
+      "wrist_box_xyxy": null,
+      "note": "blue alphabet soup can partly hidden among other packages"
+    },
+    {
+      "id": 5,
+      "arm": "001-pilot-2/libero_10-845-40/A3",
+      "target": "white mug",
+      "agent_box_xyxy": [
+        91,
+        151,
+        139,
+        200
+      ],
+      "wrist_box_xyxy": [
+        86,
+        150,
+        255,
+        213
+      ],
+      "note": "white mug under gripper, wrist mostly rim and handle"
+    },
+    {
+      "id": 6,
+      "arm": "003-v1-diverse-02/libero_object-888-56/A3",
+      "target": "butter",
+      "agent_box_xyxy": null,
+      "wrist_box_xyxy": [
+        77,
+        190,
+        129,
+        216
+      ],
+      "note": "front view too small, wrist shows partial red butter label"
+    },
+    {
+      "id": 7,
+      "arm": "003-v1-diverse-00/libero_goal-2011-80/A3",
+      "target": "plate",
+      "agent_box_xyxy": [
+        104,
+        158,
+        158,
+        202
+      ],
+      "wrist_box_xyxy": [
+        96,
+        63,
+        255,
+        216
+      ],
+      "note": "plate partly occluded in both views"
+    },
+    {
+      "id": 8,
+      "arm": "003-v1-diverse-03/libero_spatial-1767-72/A3",
+      "target": "black bowl between the plate and the ramekin",
+      "agent_box_xyxy": null,
+      "wrist_box_xyxy": null,
+      "note": "two dark bowls and ramekin overlap, relation ambiguous"
+    },
+    {
+      "id": 9,
+      "arm": "001-pilot-2/libero_10-348-32/A3",
+      "target": "cream cheese box",
+      "agent_box_xyxy": [
+        33,
+        184,
+        61,
+        217
+      ],
+      "wrist_box_xyxy": null,
+      "note": "blue cream cheese box left of milk"
+    },
+    {
+      "id": 10,
+      "arm": "003-v1-diverse-02/libero_object-1974-64/A3",
+      "target": "chocolate pudding",
+      "agent_box_xyxy": null,
+      "wrist_box_xyxy": [
+        57,
+        171,
+        131,
+        215
+      ],
+      "note": "chocolate pudding label clear only in wrist"
+    },
+    {
+      "id": 11,
+      "arm": "003-v1-diverse-03/libero_object-701-64/A3",
+      "target": "salad dressing",
+      "agent_box_xyxy": [
+        115,
+        83,
+        137,
+        119
+      ],
+      "wrist_box_xyxy": [
+        80,
+        155,
+        147,
+        216
+      ],
+      "note": "white dressing bottle with green cap at jaw"
+    },
+    {
+      "id": 12,
+      "arm": "003-v1-diverse-02/libero_object-303-32/A3",
+      "target": "cream cheese",
+      "agent_box_xyxy": [
+        88,
+        145,
+        108,
+        166
+      ],
+      "wrist_box_xyxy": [
+        218,
+        0,
+        255,
+        62
+      ],
+      "note": "cream cheese, cropped at wrist top right"
+    },
+    {
+      "id": 13,
+      "arm": "001-pilot-teacher/libero_10-765-80/A3",
+      "target": "stove knob",
+      "agent_box_xyxy": [
+        201,
+        144,
+        242,
+        183
+      ],
+      "wrist_box_xyxy": [
+        0,
+        49,
+        150,
+        216
+      ],
+      "note": "knob behind hotplate, partially under jaw"
+    },
+    {
+      "id": 14,
+      "arm": "003-v1-diverse-01/libero_goal-347-16/A3",
+      "target": "bowl",
+      "agent_box_xyxy": [
+        109,
+        129,
+        146,
+        159
+      ],
+      "wrist_box_xyxy": null,
+      "note": "single visible bowl above plate"
+    },
+    {
+      "id": 15,
+      "arm": "001-pilot-teacher/libero_10-614-96/A3",
+      "target": "moka pots",
+      "agent_box_xyxy": null,
+      "wrist_box_xyxy": null,
+      "note": "plural moka pots does not specify nearer or farther pot"
+    },
+    {
+      "id": 16,
+      "arm": "003-v1-diverse-00/libero_goal-635-48/A3",
+      "target": "bowl",
+      "agent_box_xyxy": null,
+      "wrist_box_xyxy": null,
+      "note": "bowl obscured by gripper; plate visible"
+    },
+    {
+      "id": 17,
+      "arm": "003-v1-diverse-00/libero_goal-1924-64/A3",
+      "target": "middle drawer handle",
+      "agent_box_xyxy": [
+        65,
+        150,
+        80,
+        173
+      ],
+      "wrist_box_xyxy": [
+        140,
+        156,
+        224,
+        182
+      ],
+      "note": "middle of three drawer bars, two visible in wrist"
+    },
+    {
+      "id": 18,
+      "arm": "001-pilot-2/libero_10-2196-56/A3",
+      "target": "white mug",
+      "agent_box_xyxy": [
+        55,
+        111,
+        110,
+        155
+      ],
+      "wrist_box_xyxy": [
+        88,
+        118,
+        255,
+        217
+      ],
+      "note": "white mug below gripper"
+    },
+    {
+      "id": 19,
+      "arm": "003-v1-diverse-01/libero_goal-1058-112/A3",
+      "target": "wine bottle",
+      "agent_box_xyxy": null,
+      "wrist_box_xyxy": [
+        92,
+        25,
+        167,
+        216
+      ],
+      "note": "bottle mostly occluded in external camera; confirmed by wrist"
+    },
+    {
+      "id": 20,
+      "arm": "003-v1-diverse-02/libero_object-748-112/A3",
+      "target": "bbq sauce",
+      "agent_box_xyxy": [
+        132,
+        74,
+        153,
+        107
+      ],
+      "wrist_box_xyxy": null,
+      "note": "brown bbq sauce bottle under left side of gripper"
+    },
+    {
+      "id": 21,
+      "arm": "003-v1-diverse-03/libero_object-478-48/A3",
+      "target": "tomato sauce",
+      "agent_box_xyxy": [
+        85,
+        131,
+        110,
+        168
+      ],
+      "wrist_box_xyxy": null,
+      "note": "green/red tomato sauce can"
+    },
+    {
+      "id": 22,
+      "arm": "003-v1-diverse-03/libero_object-2130-56/A3",
+      "target": "orange juice",
+      "agent_box_xyxy": [
+        64,
+        139,
+        90,
+        179
+      ],
+      "wrist_box_xyxy": [
+        108,
+        84,
+        228,
+        172
+      ],
+      "note": "orange juice carton upright"
+    }
+  ]
+}
