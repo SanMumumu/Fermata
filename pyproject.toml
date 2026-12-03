@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rua-dualmode"
-version = "0.1.0"
-description = "RUA-DualMode: a single VLA backbone with zero-drift ACT / Code-Agent dual modes, zero-privilege 3D harness and State Forking Router"
+version = "0.2.0"
+description = "RUA-DualMode & RUA-Unified: one VLA backbone with zero-drift ACT / Code-Agent dual modes, unified 8-tool LiteHarness, and provably monotone State Forking Router"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
@@ -13,6 +13,7 @@ authors = [{ name = "SanMumumu" }]
 dependencies = [
   "numpy>=1.24",
   "scipy>=1.10",
+  "scikit-learn>=1.3",
   "pillow>=10.0",
   "pyyaml>=6.0",
   "jsonschema>=4.0",
@@ -35,7 +36,7 @@ dev = ["pytest>=7.4"]
 Repository = "https://github.com/SanMumumu/RUA-DualMode"
 
 [tool.setuptools.packages.find]
-include = ["rua_dualmode*", "benchmarks*"]
+include = ["rua_unified*", "rua_dualmode*", "benchmarks*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

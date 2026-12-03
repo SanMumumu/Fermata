@@ -1,0 +1,97 @@
+# Hardware & Public Sensor I/O Configuration: Dual-Arm ARX-X5 (RoboDojo Plan A / Plan B)
+# Contains ONLY objective physical robot & sensor specifications (ZERO task or hyperparameter tuning).
+
+embodiment_id: arx_robodojo
+supported_benchmarks:
+  - robodojo_plan_a
+  - robodojo_plan_b
+
+arms:
+  - left
+  - right
+
+dof_total: 14
+action_dim: 14
+action_chunk_size: 50
+control_hz: 25.0
+
+joint_names:
+  left:
+    - left_joint1
+    - left_joint2
+    - left_joint3
+    - left_joint4
+    - left_joint5
+    - left_joint6
+    - left_gripper
+  right:
+    - right_joint1
+    - right_joint2
+    - right_joint3
+    - right_joint4
+    - right_joint5
+    - right_joint6
+    - right_gripper
+
+joint_indices:
+  left_arm: [0, 1, 2, 3, 4, 5]
+  left_gripper: 6
+  right_arm: [7, 8, 9, 10, 11, 12]
+  right_gripper: 13
+
+cameras:
+  global_cameras:
+    - cam_head
+  wrist_cameras:
+    left:
+      name: cam_left_wrist
+      stereo_baseline_mm: 35.0
+      default_hover_dist_mm: 110.0
+    right:
+      name: cam_right_wrist
+      stereo_baseline_mm: 35.0
+      default_hover_dist_mm: 110.0
+  image_size_hw: [224, 224]
+  calibration_reader: public_urdf_and_camera_yml
+
+workspace_bounds_mm:
+  x_min_max: [-450.0, 450.0]
+  y_min_max: [-100.0, 580.0]
+  z_min_max: [740.0, 1320.0]
+  table_z_mm: 765.0
+  safe_center_xy_mm: [0.0, 260.0]
+
+gripper:
+  raw_open: 1.0
+  raw_close: 0.0
+  holding_norm_min: 0.08
+  holding_norm_max: 0.85
+  idle_open_threshold: 0.85
+  action_open_val: 1.0
+  action_close_val: 0.0
+
+home_qpos: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+short_budget_skip_home_steps: 90
+default_burst_steps: 160
+
+system1_backbones:
+  default: starvla_qwen_oft
+  bindings:
+    starvla_qwen_oft:
+      family: StarVLA-QwenOFT
+      checkpoint_path: ${CHECKPOINT_DIR}/robodojo/plan_a_vlact_oft/checkpoints/steps_100000_pytorch_model.pt
+      unnorm_key: arx_x5
+      hidden_dim: 2560
+      query_tokens: 50
+    starvla_qwen_pi:
+      family: StarVLA-QwenPI
+      checkpoint_path: ${CHECKPOINT_DIR}/robodojo/StarVLA-Qwen3vl4b-PIv3-RoboDojo
+      unnorm_key: arx_x5
+      hidden_dim: 2560
+      query_tokens: 50
+    wall_oss_qwen35_mot:
+      family: Wall-OSS-Qwen3.5-MoT
+      checkpoint_path: ${CHECKPOINT_DIR}/robodojo/plan_b_wall_oss/checkpoint
+      unnorm_key: arx_x5_ee
+      hidden_dim: 2560
+      query_tokens: 50

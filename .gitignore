@@ -26,6 +26,9 @@ runs/
 logs/
 outputs/
 wandb/
+stage2_artifacts/
+stage2_status.json
+static_compliance_report.json
 
 # ---- third-party checkouts ----
 third_party/

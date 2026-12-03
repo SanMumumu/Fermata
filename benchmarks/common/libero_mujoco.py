@@ -19,6 +19,9 @@ from typing import Any, Callable
 import numpy as np
 
 from benchmarks.common.adapter import PublicObservation, SimEnvAdapter
+from rua_unified.core.compute_sandbox import run_safe_compute
+from rua_unified.core.tools import canonicalize_legacy_tool_call
+from rua_unified.embodiment import load_embodiment_config, load_shared_hyperparams
 
 MAX_STEPS = {"libero_spatial": 220, "libero_object": 280, "libero_goal": 300, "libero_10": 520, "libero_90": 400}
 
@@ -34,6 +37,8 @@ class LiberoMujocoAdapter(SimEnvAdapter):
 
     def __init__(self, suites: list[str], resolution: int = 256, num_steps_wait: int = 10,
                  grounder: Callable[[PublicObservation, list[str]], dict[str, Any]] | None = None) -> None:
+        self.embodiment = load_embodiment_config("franka_libero")
+        self.hyperparams = load_shared_hyperparams()
         self.lib = importlib.import_module(self.libero_module)
         self.bench = importlib.import_module(self.libero_module + ".benchmark")
         self.suites = suites
@@ -165,48 +170,96 @@ class LiberoMujocoAdapter(SimEnvAdapter):
         return 1.0 if self._public(self.obs)[2]["arm"] < 0.5 else -1.0
 
     def execute_agent_decision(self, decision: dict[str, Any], budget_steps: int) -> dict[str, Any]:
+        """Execute canonical 8-tool `rua_unified` decisions (with lossless legacy canonicalization)."""
+        emb = getattr(self, "embodiment", None) or load_embodiment_config("franka_libero")
         used, receipts, ret = 0, [], False
-        for call in decision.get("calls", [])[:3]:
+        handoff_mode = "canonical_home"
+        canon_calls: list[dict[str, Any]] = []
+        for raw_call in decision.get("calls", [])[:3]:
+            try:
+                canon_calls.extend(canonicalize_legacy_tool_call(raw_call, emb))
+            except ValueError:
+                canon_calls.append(raw_call)
+
+        for call in canon_calls[:3]:
             tool, left = call.get("tool"), budget_steps - used
             if left <= 0 or self._done:
                 break
             eef = np.asarray(self.obs["robot0_eef_pos"], dtype=float)
+            ap = float(self._public(self.obs)[2]["arm"])
+            holding = emb.gripper.is_holding(ap)
             n, status = 0, "ok"
             try:
-                if tool == "move":
-                    n = self._move_to(eef + np.asarray(call["delta_mm"], float) / 1000.0, self._grip_cmd(), left)
-                elif tool == "move_to":
-                    n = self._move_to(np.asarray(call["xyz_mm"], float) / 1000.0, self._grip_cmd(), left)
-                elif tool == "gripper":
-                    n = self._gripper(call.get("state") == "close", left)
-                elif tool == "grasp_3d":
-                    xyz = np.asarray(call["xyz_mm"], float) / 1000.0
-                    lift = float(call.get("lift_mm") or 60.0) / 1000.0
-                    n += self._gripper(False, left)
-                    n += self._move_to(xyz + [0, 0, 0.08], -1.0, left - n)
-                    n += self._move_to(xyz, -1.0, left - n)
-                    n += self._gripper(True, left - n)
-                    n += self._move_to(xyz + [0, 0, lift], 1.0, left - n)
-                    status = "grasped" if self._public(self.obs)[2]["arm"] > 0.02 else "empty_grasp"
-                elif tool == "place_3d":
-                    xyz = np.asarray(call["xyz_mm"], float) / 1000.0
-                    n += self._move_to(xyz + [0, 0, 0.08], 1.0, left)
-                    n += self._move_to(xyz, 1.0, left - n)
-                    n += self._gripper(False, left - n)
-                    n += self._move_to(xyz + [0, 0, 0.08], -1.0, left - n)
-                elif tool == "nudge_3d":
-                    start = np.asarray(call["start_xyz_mm"], float) / 1000.0
-                    n += self._move_to(start + [0, 0, 0.06], self._grip_cmd(), left)
-                    n += self._move_to(start, self._grip_cmd(), left - n)
-                    n += self._move_to(start + np.asarray(call["delta_mm"], float) / 1000.0, self._grip_cmd(), left - n)
-                    n += self._move_to(self.obs["robot0_eef_pos"] + np.array([0, 0, 0.06]), self._grip_cmd(), left - n)
-                elif tool == "ground" and self.grounder is not None:
-                    receipts.append({"tool": tool, **self.grounder(self.public_observation(), call.get("queries") or [])})
+                if tool == "compute":
+                    res = run_safe_compute(str(call.get("code") or ""))
+                    receipts.append({"tool": "compute", **res})
                     continue
-                elif tool == "return_act":
+                elif tool == "ground":
+                    if self.grounder is not None:
+                        receipts.append({"tool": "ground", **self.grounder(self.public_observation(), call.get("queries") or [])})
+                    else:
+                        receipts.append({"tool": "ground", "status": "no_grounder"})
+                    continue
+                elif tool == "inspect_wrist":
+                    if holding:
+                        status = "rejected_occupied_arm"
+                    else:
+                        wspec = emb.wrist_camera_for_arm("single")
+                        tgt = np.asarray(call.get("target_xyz_mm") or (eef * 1000.0), float) / 1000.0
+                        h_m = float(call.get("hover_dist_mm") or wspec.default_hover_dist_mm) / 1000.0
+                        b_m = float(wspec.stereo_baseline_mm) / 1000.0
+                        n += self._move_to(tgt + np.array([-b_m, 0.0, h_m]), self._grip_cmd(), left // 2)
+                        n += self._move_to(tgt + np.array([+b_m, 0.0, h_m]), self._grip_cmd(), left - n)
+                elif tool == "move_pose":
+                    mode = str(call.get("mode") or "free").lower()
+                    if mode == "contact" and holding:
+                        status = "rejected_occupied_arm"
+                    else:
+                        if call.get("xyz_mm") is not None:
+                            tgt = np.asarray(call["xyz_mm"], float) / 1000.0
+                        else:
+                            tgt = eef + np.asarray(call["delta_mm"], float) / 1000.0
+                        if mode == "contact" and call.get("press_depth_mm"):
+                            tgt = tgt - np.array([0.0, 0.0, float(call["press_depth_mm"]) / 1000.0])
+                        n = self._move_to(tgt, self._grip_cmd(), left)
+                        if mode == "contact" and call.get("delta_mm") is not None and call.get("xyz_mm") is not None:
+                            n += self._move_to(tgt + np.asarray(call["delta_mm"], float) / 1000.0, self._grip_cmd(), left - n)
+                elif tool == "set_gripper":
+                    st = str(call.get("state") or "open").lower()
+                    if st == "open" and holding:
+                        status = "rejected_occupied_arm"
+                    else:
+                        n = self._gripper(st == "close", left)
+                elif tool == "grasp_3d":
+                    if holding:
+                        status = "rejected_occupied_arm"
+                    else:
+                        xyz = np.asarray(call["xyz_mm"], float) / 1000.0
+                        lift = float(call.get("lift_mm") or 70.0) / 1000.0
+                        n += self._gripper(False, left)
+                        n += self._move_to(xyz + [0, 0, 0.08], -1.0, left - n)
+                        n += self._move_to(xyz, -1.0, left - n)
+                        n += self._gripper(True, left - n)
+                        n += self._move_to(xyz + [0, 0, lift], 1.0, left - n)
+                        status = "grasped" if emb.gripper.is_holding(self._public(self.obs)[2]["arm"]) else "empty_grasp"
+                elif tool == "place_3d":
+                    xyz = np.asarray(call.get("dest_xyz_mm") or call["xyz_mm"], float) / 1000.0
+                    clr = float(call.get("clearance_mm") or 80.0) / 1000.0
+                    n += self._move_to(xyz + [0, 0, clr], 1.0, left)
+                    n += self._move_to(xyz, 1.0, left - n)
+                    if call.get("release", True):
+                        n += self._gripper(False, left - n)
+                        n += self._move_to(xyz + [0, 0, clr], -1.0, left - n)
+                elif tool == "handoff":
+                    req_mode = str(call.get("mode") or "in_place_burst").lower()
+                    if req_mode != "direct_keep" and emb.gripper.needs_idle_auto_open(ap):
+                        n += self._gripper(False, left)
+                    rem_ep = max(0, self.max_steps(self.task) - self.t) if self.task else left
+                    if req_mode == "canonical_home" and rem_ep < int(emb.short_budget_skip_home_steps):
+                        handoff_mode = "in_place_burst"
+                    else:
+                        handoff_mode = req_mode
                     ret = True
-                elif tool in ("observe", "verify"):
-                    pass
                 else:
                     status = "unsupported_tool"
             except (KeyError, TypeError, ValueError) as exc:
@@ -216,7 +269,7 @@ class LiberoMujocoAdapter(SimEnvAdapter):
                              "eef_mm": (np.asarray(self.obs["robot0_eef_pos"]) * 1000).round(1).tolist()})
             if ret:
                 break
-        return {"controls": used, "return_act": ret, "receipts": receipts}
+        return {"controls": used, "return_act": ret, "handoff_mode": handoff_mode, "receipts": receipts}
 
     def canonical_reset(self, mode: str = "table_repaired") -> dict[str, Any]:
         """Lift, then return the end effector to its post-settle home; gripper open unless holding."""

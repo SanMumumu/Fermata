@@ -1,7 +1,8 @@
 # Copy to envs/env.sh (git-ignored), edit, then: source envs/env.sh
 export RUA_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # repository root
-export CHECKPOINT_DIR="$RUA_ROOT/checkpoints"   # Qwen3-VL-4B-Instruct/, Qwen3-VL-OFT-*/, sam3/sam3.pt, code_lora*/
-export DATA_DIR="$RUA_ROOT/data"               # datasets / rollouts
+export CHECKPOINT_DIR="$RUA_ROOT/checkpoints"   # Qwen3-VL-4B-Instruct/, Qwen3-VL-OFT-*/, Qwen3-VL-PI-LIBERO-4in1/, sam3/sam3.pt, code_lora*/
+export DATA_DIR="$RUA_ROOT/data"               # protocols/, datasets / rollouts
+export RUA_VAULT_DIR="$DATA_DIR/vault"         # read-only multi-simulator trajectory vault
 export RUN_DIR="$RUA_ROOT/runs"                # experiment outputs
 export ROBOTWIN_ROOT="$RUA_ROOT/third_party/RoboTwin"
 export STARVLA_ROOT="$RUA_ROOT/third_party/starVLA"

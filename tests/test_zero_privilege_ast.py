@@ -16,6 +16,9 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 SCAN = [
+    REPO / "rua_unified/core",
+    REPO / "rua_unified/adapters",
+    REPO / "rua_unified/runtime.py",
     REPO / "rua_dualmode/harness",
     REPO / "rua_dualmode/monitor/kinematic.py",
     REPO / "rua_dualmode/server/policies.py",

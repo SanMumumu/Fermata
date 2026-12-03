@@ -1,0 +1,74 @@
+# Single Locked Global Hyperparameters — Shared Identically Across ALL 4 Benchmarks
+# (RoboTwin 2.0, RoboDojo Plan A/B, LIBERO-Pro, LIBERO-Plus)
+# ZERO per-benchmark or per-task hyperparameter overrides are permitted.
+
+harness:
+  recent_window_k: 3
+  max_zoom_crops: 2
+  zoom_factor: 1.8
+  max_decisions: 20
+  max_physical_actions: 16
+  max_reentries: 2
+  early_handoff_no_progress_rounds: 3
+  max_intra_round_retries: 2
+  compute_timeout_s: 2.0
+
+monitor:
+  earliest_step: 50
+  stall_window: 35
+  osc_window: 50
+  cooldown_steps: 50
+  max_trigger_progress_ratio: 0.80
+  stall_net_mm: 4.0
+  stall_aperture_span: 0.03
+  osc_min_reversals: 3
+  osc_path_mm: 80.0
+  osc_net_mm: 8.0
+  osc_max_aperture_span: 0.08
+  osc_vel_deadband_mm: 0.5
+  regrasp_min_flips: 3
+
+code_lora:
+  rank: 32
+  alpha: 64
+  dropout: 0.05
+  sft_lr: 5.0e-5
+  sft_epochs: 3
+  weight_decay: 0.01
+  grad_accum: 2
+  seed: 42
+
+grpo:
+  group_size: 4
+  lr: 1.0e-5
+  beta_kl: 0.02
+  clip_eps: 0.20
+  skip_all_solved_threshold: 1.0
+  stalled_variance_bonus: 0.25
+  turn_balance_norm: true
+
+contact_lora:
+  enabled_optional: true
+  rank: 16
+  alpha: 32
+  dropout: 0.05
+  aperture_deriv_threshold: 0.035
+  pre_contact_steps: 25
+  post_contact_steps: 10
+  min_segment_gap_steps: 20
+  lr: 3.0e-5
+  epochs: 2
+
+router:
+  n_folds: 5
+  pca_dim: 24
+  reg_c: 0.15
+  dt_ridge_alpha: 20.0
+  platt_weight: 0.55
+  isotonic_weight: 0.45
+  headline_lambda: 0.0003
+  pareto_lambdas: [0.0, 0.0003, 0.001, 0.002, 0.003]
+  monotone_envelope: true
+  max_oof_harm_pct: 0.5
+  max_oof_interv_pct: 13.0
+  seed: 42

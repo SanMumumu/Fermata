@@ -1,191 +1,190 @@
-# RUA-DualMode
+# RUA-DualMode & RUA-Unified
 
-**One VLA backbone, two modes.** RUA-DualMode turns a released Vision-Language-Action model
-(StarVLA Qwen3-VL-OFT) into a single model that can either
+**One Codebase, Multi-Benchmark, Zero Per-Benchmark Tuning.**
 
-* **ACT** — emit native action chunks with the Code-LoRA adapter *disabled* (bit-identical to the
-  released VLA, verified by **Gate 0**), or
-* **AGENT** — with the same backbone and the Code LoRA *enabled*, write short harness programs
-  (`ground` → `grasp_3d` / `place_3d` / `nudge_3d` → `return_act`) that recover from failures
-  using only public observations,
+RUA turns a released Vision-Language-Action backbone (`StarVLA-QwenOFT`, `StarVLA-QwenPI`, or
+`Wall-OSS-Qwen3.5-MoT`) into a single dual-mode policy that seamlessly switches between:
 
-and decides *when* to switch with a proprioception-only failure monitor and a learned
-**State Forking Router**.
+* **System 1 (`ACT` mode)** — emits native continuous action chunks with surgical VLM-only LoRA
+  adapters *disabled* (`disable_adapter()`, proven bit-identical `0.0` drift by **Gate 0**), and
+* **System 2 (`AGENT` mode)** — with the *same* backbone and `code_lora` (plus optional
+  proprioceptive `contact_lora`) *enabled*, executes a universal **8-tool LiteHarness** under
+  deterministic hierarchical memory $h_t = [S_t; F_t; R_t]$ ($K=3$),
+
+governed by an embodiment-normalized public kinematic monitor and a calibrated, **provably
+monotone** Endogenous **State Forking Router**.
 
 ```mermaid
 flowchart LR
-    O["RGB + language + proprioception"] --> A["ACT mode<br/>(disable_adapter)"]
-    A -->|action chunk| S["Simulator / robot"]
-    S --> M["Kinematic monitor<br/>(public qpos / EE only)"]
-    M -->|trigger + features| R{"State Forking Router"}
+    O["Public RGB + Language + Proprioception"] --> A["System 1 ACT Mode<br/>(disable_adapter: 0.0 drift)"]
+    A -->|action chunk| S["Simulator / Robot<br/>(EmbodimentConfig YAML)"]
+    S --> M["Universal 19D Monitor<br/>(public qpos / EE only)"]
+    M -->|endogenous h_q + kinematics| R{"Monotone State Forking Router<br/>(Platt+Isotonic + 2D-DP Envelope)"}
     R -->|continue| A
-    R -->|switch| G["AGENT mode<br/>(Code LoRA on, same backbone)"]
-    G -->|ground / grasp_3d / place_3d / nudge_3d| H["Zero-privilege harness<br/>multi-candidate IK"]
-    H --> C["canonical_handoff_reset<br/>(manifold return)"]
-    C --> A
+    R -->|switch| G["System 2 AGENT Mode<br/>(Same Backbone + Code LoRA)"]
+    G -->|8 canonical tools + K=3 memory| H["Universal LiteHarness Executor<br/>(Occupied-Arm & Idle-Gripper Guards)"]
+    H -->|handoff| A
 ```
 
-## Highlights
+---
 
-| Component | Where | What it does |
-| --- | --- | --- |
-| Single-backbone dual mode | `rua_dualmode/server/` | `model_v2.load_model_v2`, `attach_fresh_code_lora` (LoRA only on LM attention, action head frozen), `act_mode` (`disable_adapter()` gate), `native_forward`, out-of-process `dual_policy_worker` |
-| Zero-privilege 3D harness | `rua_dualmode/harness/` | multi-view visual-hull `ground`, `grasp_3d` / `nudge_3d` (v2.1), `place_3d` (v2.2), `press_3d` + LiteHarness (v2.3); multi-candidate IK fallback; loop guards; `canonical_handoff_reset` |
-| Failure monitor | `rua_dualmode/monitor/` | `GenericKinematicMonitorV21`: stall / oscillation / repeated-regrasp from proprioception only |
-| State Forking Router | `rua_dualmode/router/` | pre-dispatch Agent-minus-ACT advantage (`selector`), RL trigger & online router (`rl_trigger`, `online_router_rl`), Code-LoRA router (`code_recovery_router`) |
-| Training | `rua_dualmode/training/` | Code-LoRA SFT/RFT (`fit_code_recovery`, `agent_lora`, `fit_lite`), dataset contracts, selector fitting |
-| Benchmarks | `benchmarks/` | simulator-agnostic adapters + two standard experiments for RoboTwin 2.0, LIBERO-Pro, LIBERO-Plus |
+## Unified Architecture (`rua_unified`)
 
-## Repository layout
+Cross-benchmark differences across **RoboTwin 2.0**, **RoboDojo Plan A/B**, **LIBERO-Pro**, and
+**LIBERO-Plus** are isolated strictly to objective hardware & sensor I/O YAML files under
+`configs/embodiments/`. Every benchmark shares the **exact same** core engine and single locked
+hyperparameter file (`configs/default_hyperparams.yaml`):
+
+| Layer | Location | Responsibility |
+| :--- | :--- | :--- |
+| **Locked Shared Hyperparameters** | `configs/default_hyperparams.yaml` | Single global hyperparameters shared identically across all 4 benchmarks (`K=3`, `zoom=1.8x`, `rank=32/alpha=64`, `beta_kl=0.02`, `turn_balance_norm=true`, `aperture_deriv_threshold=0.035`, `monotone_envelope=true`) |
+| **Hardware-Only Embodiments** | `configs/embodiments/{aloha_robotwin,arx_robodojo,franka_libero}.yaml` | Objective robot DoFs, joint names, public cameras, workspace envelope, gripper normalization, canonical `home_qpos`, and `${CHECKPOINT_DIR}` backbone bindings (rejects any tuning or per-task keys at load time) |
+| **Backbone Adapters (0.0 Drift)** | `rua_unified/backbones/` | `StarVLAQwenOFTAdapter`, `StarVLAQwenPIAdapter`, `WallOSSQwen35MoTAdapter` with surgical VLM-only `code_lora` + optional `contact_lora` |
+| **8 Canonical Tools & LiteHarness** | `rua_unified/core/{tools,memory,executor,compute_sandbox}.py` | `ground`, `inspect_wrist`, `compute` (AST-whitelisted sandbox), `move_pose` (`free`\|`contact`), `grasp_3d`, `place_3d`, `set_gripper`, `handoff` (`in_place_burst`\|`canonical_home`\|`direct_keep`) + Occupied-Arm Guard + Short-Budget Skip-Home Guard + Universal Idle Gripper Auto-Open Guard |
+| **Monitor & Monotone Router** | `rua_unified/core/{monitor,router}.py` | 19D embodiment-normalized kinematic monitor + 8D chunk kinematics; 5-fold Platt+Isotonic router with 2D-DP monotone threshold envelope guaranteeing $\tau_0(\lambda_1) \le \tau_0(\lambda_2)$ and $\eta(\lambda_1) \ge \eta(\lambda_2)$ |
+| **Unified Trainers & Vault Ingestor** | `rua_unified/core/{data_renderer,trainer_code_lora,trainer_contact_lora}.py` | Read-only trajectory renderer with zero-leakage blacklist, counterfactual-filtered SFT, zero `task_name` adaptive cutpoint GRPO ($\beta_{\mathrm{KL}}=0.02$, $\bar{M}/M_i$), and proprioceptive $|\Delta g_t| \ge 0.035$ contact-segment slicer |
+| **Unified Runtime Entry Points** | `rua_unified/runtime.py` | `libero_unified_policy`, `robotwin_unified_policy`, `robodojo_unified_policy` consumed directly by `benchmarks/libero_pro`, `benchmarks/libero_plus`, and `benchmarks/robotwin` |
+| **Static Compliance Auditor** | `rua_unified/audit/static_compliance.py` | Pure-CPU AST scanner verifying `0` privileged simulator ground-truth accesses and `0` per-task / per-benchmark hacks |
+
+---
+
+## Repository Layout
 
 ```text
-rua_dualmode/            core Python package (pip install -e .)
-  server/                dual-mode model, policy factories, RPC worker
-  harness/               v2.1 core + v2_2 + v2_3 (latest) tool harness
-  monitor/               kinematic + public failure monitors
-  router/                State Forking Router and trigger learning
-  training/              Code-LoRA SFT / RFT trainers
-  sim/robotwin/          RoboTwin 2.0 runtime glue (native executor, replay, observation)
-  libero/                LIBERO-Plus reference stack (agent harness, fork / serve services)
-  paths.py               all paths resolved from env vars (no machine-specific paths)
+rua_unified/             Primary cross-benchmark unified package (zero per-benchmark tuning)
+  backbones/             StarVLA-QwenOFT, StarVLA-QwenPI, Wall-OSS-Qwen3.5-MoT zero-drift adapters
+  core/                  8 canonical tools, LiteHarness h_t=[S_t;F_t;R_t], monitor, monotone router, trainers
+  adapters/              Thin public-API bridges (RoboTwin, RoboDojo, LIBERO)
+  audit/                 Static AST zero-GT & zero-hack compliance auditor
+  scheduler/             GPU zero-conflict guard & read-only vault standby watcher
+  runtime.py             Unified dual-mode policy factories (default for LIBERO-Pro & LIBERO-Plus)
+  paths.py               Env-var path resolver (RUA_ROOT, CHECKPOINT_DIR, DATA_DIR, RUN_DIR, RUA_VAULT_DIR)
+configs/
+  default_hyperparams.yaml          Single locked global hyperparameters
+  embodiments/                      aloha_robotwin.yaml, arx_robodojo.yaml, franka_libero.yaml
 benchmarks/
-  common/                SimEnvAdapter, five-branch counterfactual + closed-loop engines, multi-GPU CLI
+  common/                SimEnvAdapter, unified 8-tool LiberoMujocoAdapter, counterfactual & closed-loop drivers
+  libero_pro/            LIBERO-Pro launch scripts (wired to rua_unified.runtime:libero_unified_policy)
+  libero_plus/           LIBERO-Plus launch scripts (wired to rua_unified.runtime:libero_unified_policy)
   robotwin/              RoboTwin 2.0 adapter + run_counterfactual.py / run_closed_loop.py
-  libero_pro/            LIBERO-Pro  adapter + run_counterfactual.py / run_closed_loop.py
-  libero_plus/           LIBERO-Plus adapter + run_counterfactual.py / run_closed_loop.py
-configs/                 study / tool catalog / LIBERO-Plus contracts, router head example
-envs/                    conda / pip environment specs and env.example.sh
-tests/                   Gate 0 zero-drift, zero-privilege AST audit, engine smoke tests
+rua_dualmode/            Legacy / reference dual-mode stack and LIBERO-Plus contracts
+envs/                    Conda / pip environment specs and env.example.sh
+tests/                   Pure-CPU Gate 0 zero-drift, static AST compliance, monotone router, and engine tests
 ```
 
-## Installation
+---
+
+## Installation & Quickstart
 
 ```bash
 git clone https://github.com/SanMumumu/RUA-DualMode.git && cd RUA-DualMode
 cp envs/env.example.sh envs/env.sh && $EDITOR envs/env.sh && source envs/env.sh
 
-# policy / training environment (GPU)
+# Policy / training environment
 conda env create -f envs/policy.yml && conda activate rua-policy
 git clone https://github.com/starVLA/starVLA "$STARVLA_ROOT" && pip install -e "$STARVLA_ROOT"
 pip install -e ".[policy,dev]"
 ```
 
-Simulators are installed in their own environments (see [`envs/README.md`](envs/README.md)):
-RoboTwin 2.0 at `$ROBOTWIN_ROOT`; LIBERO / LIBERO-Pro / LIBERO-Plus via `envs/libero-requirements.txt`
-plus the corresponding `libero` fork.
+Simulators install into their own environments (see [`envs/README.md`](envs/README.md)):
+RoboTwin 2.0 at `$ROBOTWIN_ROOT`; LIBERO-Pro / LIBERO-Plus via `envs/libero-requirements.txt` plus
+the corresponding `libero` fork.
 
-### Checkpoints
+### Checkpoints Layout (`$CHECKPOINT_DIR`)
 
-Everything is read from `$CHECKPOINT_DIR` (nothing is downloaded implicitly):
+All checkpoint paths in `configs/embodiments/*.yaml` expand dynamically from `$CHECKPOINT_DIR`:
 
 ```text
 $CHECKPOINT_DIR/
   Qwen3-VL-4B-Instruct/                     base VLM
-  Qwen3-VL-OFT-RoboTwin2-All/               StarVLA RoboTwin 2.0 release (checkpoints/steps_140000_pytorch_model.pt)
-  Qwen3-VL-OFT-LIBERO-4in1/                 StarVLA LIBERO release (checkpoints/steps_50000_pytorch_model.pt)
-  sam3/sam3.pt                              open-vocabulary segmentation for `ground` (gated, optional)
-  code_lora_<suite>/adapter/                your trained Code-LoRA adapter (+ manifest.json)
+  Qwen3-VL-OFT-RoboTwin2-All/               checkpoints/steps_140000_pytorch_model.pt
+  Qwen3-VL-PI-LIBERO-4in1/                  checkpoints/steps_100000_pytorch_model.pt
+  robodojo/plan_a_vlact_oft/                checkpoints/steps_100000_pytorch_model.pt
+  robodojo/plan_b_wall_oss/                 checkpoint/
+  sam3/sam3.pt                              open-vocabulary segmentation for `ground` (optional)
+  code_lora_<suite>/adapter/                trained Code-LoRA adapter
 ```
 
-## Gate 0: zero-drift and zero-privilege self-checks
+---
 
-Run before every experiment:
+## Gate 0 & Static AST Compliance Self-Checks (Pure CPU)
+
+Run before every experiment (uses `0 MiB` GPU memory):
 
 ```bash
-pytest tests -v                                     # CPU: adapter gating, PEFT bit-exactness, AST audit, engine
-RUA_GATE0_CHECKPOINT=$CHECKPOINT_DIR/Qwen3-VL-OFT-RoboTwin2-All/checkpoints/steps_140000_pytorch_model.pt \
-  pytest tests/test_gate0_zero_drift.py -v          # GPU: real checkpoint, max |ACT(adapter off) - base| == 0
+export CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=4
+pytest tests -v
+python -m rua_unified.audit.static_compliance --no-write
 ```
 
-* `tests/test_gate0_zero_drift.py`: ACT output with a non-trivial LoRA attached and disabled must equal
-  the base output exactly (max abs diff `0.0`); enabling it must change the output; `disable_adapter()`
-  must restore the adapter on exit.
-* `tests/test_zero_privilege_ast.py`: parses the harness, monitor, router glue and policy factories and
-  rejects any access to contacts, object ground-truth poses, success oracles or task specific helpers.
+* `tests/test_embodiments_and_backbones.py` & `tests/test_gate0_zero_drift.py`: proves exact `0.0`
+  drift under `disable_adapter()` across `StarVLA-QwenOFT`, `StarVLA-QwenPI`, and
+  `Wall-OSS-Qwen3.5-MoT` (with both `code_lora` and `contact_lora` perturbed).
+* `tests/test_zero_hack_and_gt_audit.py` & `tests/test_zero_privilege_ast.py`: verifies `0`
+  privileged simulator ground-truth calls and `0` per-task / per-benchmark hacks.
+* `tests/test_monotone_router_and_guard.py`: verifies nested monotone intervention sets across
+  dense $\lambda \in [0, 0.005]$ and cluster GPU zero-conflict isolation.
 
-## Experiments
+---
 
-All three simulators expose the **same two entry points** and the same CLI
-(`--num-gpus`, `--gpu-ids`, `--checkpoint`, `--adapter`, `--router`, `--tasks`, `--init-states`,
-`--seed`, `--agent-budget`, `--agent-rounds`, `--reset-mode`, `--output`). With `--num-gpus N`
-the initial states are sharded over N worker processes (one per GPU) and merged into
-`<output>/summary.json`; interrupted runs resume automatically.
+## Running Benchmarks via `rua_unified`
 
-**Experiment 1: same-state failure-cut five-branch counterfactual.** ACT runs until the monitor
-fires; the simulator state is snapshotted and five branches continue from the identical state with
-matched budgets:
+### LIBERO-Pro & LIBERO-Plus (Single-Arm Franka, `configs/embodiments/franka_libero.yaml`)
 
-| Branch | Meaning |
-| --- | --- |
-| `act_continue` | ACT continues, no intervention |
-| `reset_act` | `canonical_handoff_reset` then ACT |
-| `fixed_program` | fixed scripted harness program, reset, ACT |
-| `agent_act` | Agent mode (Code LoRA) → harness → reset → ACT |
-| `router` | State Forking Router chooses `agent_act` or `act_continue` |
+Both `LIBERO-Pro` and `LIBERO-Plus` launch scripts automatically route through
+`rua_unified.runtime:libero_unified_policy` and the unified 8-tool `LiberoMujocoAdapter` with zero
+per-benchmark tuning:
 
-**Experiment 2: single-model dual-mode closed loop** (`--mode dual`) vs. ACT only (`--mode act_only`).
+```bash
+# LIBERO-Pro: five-branch same-state counterfactual evaluation
+python -m benchmarks.libero_pro.run_counterfactual --num-gpus 4 \
+  --checkpoint "$CHECKPOINT_DIR/Qwen3-VL-PI-LIBERO-4in1/checkpoints/steps_100000_pytorch_model.pt" \
+  --adapter "$CHECKPOINT_DIR/code_lora_libero/adapter" \
+  --router configs/router_head.example.json \
+  --suites libero_spatial libero_goal --init-states 0:50 --output "$RUN_DIR/libero_pro_cf"
 
-### RoboTwin 2.0 (bimanual, SAPIEN)
+# LIBERO-Pro: end-to-end closed loop (--mode dual vs --mode act_only)
+python -m benchmarks.libero_pro.run_closed_loop --num-gpus 8 --mode dual \
+  --checkpoint "$CHECKPOINT_DIR/Qwen3-VL-PI-LIBERO-4in1/checkpoints/steps_100000_pytorch_model.pt" \
+  --adapter "$CHECKPOINT_DIR/code_lora_libero/adapter" \
+  --suites libero_spatial libero_object libero_goal libero_10 \
+  --init-states 0:50 --output "$RUN_DIR/libero_pro_cl"
+
+# LIBERO-Plus: end-to-end closed loop (identical zero-tuning command)
+python -m benchmarks.libero_plus.run_closed_loop --num-gpus 8 --mode dual \
+  --checkpoint "$CHECKPOINT_DIR/Qwen3-VL-PI-LIBERO-4in1/checkpoints/steps_100000_pytorch_model.pt" \
+  --adapter "$CHECKPOINT_DIR/code_lora_libero/adapter" \
+  --suites libero_spatial libero_object libero_goal libero_10 \
+  --init-states 0:50 --output "$RUN_DIR/libero_plus_cl"
+```
+
+Set `RUA_LIBERO_MODULE` if your installed fork registers a different Python package name; pass
+`--policy rua_dualmode.server.policies:libero_dual_policy` only if you explicitly want the legacy
+policy factory.
+
+### RoboTwin 2.0 (Bimanual ALOHA, `configs/embodiments/aloha_robotwin.yaml`)
 
 ```bash
 python -m benchmarks.robotwin.run_counterfactual --num-gpus 4 \
-  --checkpoint $CHECKPOINT_DIR/Qwen3-VL-OFT-RoboTwin2-All/checkpoints/steps_140000_pytorch_model.pt \
-  --adapter $CHECKPOINT_DIR/code_lora_robotwin/adapter --router configs/router_head.example.json \
-  --tasks hanging_mug open_microwave --init-states 0:100 --output runs/robotwin_cf
+  --checkpoint "$CHECKPOINT_DIR/Qwen3-VL-OFT-RoboTwin2-All/checkpoints/steps_140000_pytorch_model.pt" \
+  --adapter "$CHECKPOINT_DIR/code_lora_robotwin/adapter" \
+  --router configs/router_head.example.json \
+  --init-states 0:100 --output "$RUN_DIR/robotwin_cf"
 
 python -m benchmarks.robotwin.run_closed_loop --num-gpus 4 --mode dual \
-  --checkpoint ... --adapter ... --tasks hanging_mug open_microwave --init-states 0:100 --output runs/robotwin_cl
+  --checkpoint "$CHECKPOINT_DIR/Qwen3-VL-OFT-RoboTwin2-All/checkpoints/steps_140000_pytorch_model.pt" \
+  --adapter "$CHECKPOINT_DIR/code_lora_robotwin/adapter" \
+  --init-states 0:100 --output "$RUN_DIR/robotwin_cl"
 ```
 
-RoboTwin-specific flags: `--setting demo_clean|demo_randomized`, `--seed-offset`, `--step-limit`,
-`--harness-version v2_1|v2_3`. Run inside the RoboTwin environment with `RUA_POLICY_PYTHON` pointing
-at the policy interpreter.
+---
 
-### LIBERO-Pro and LIBERO-Plus (single-arm Franka, MuJoCo)
+## Notes & Data Hygiene
 
-```bash
-python -m benchmarks.libero_pro.run_counterfactual --num-gpus 4 \
-  --checkpoint $CHECKPOINT_DIR/Qwen3-VL-OFT-LIBERO-4in1/checkpoints/steps_50000_pytorch_model.pt \
-  --adapter $CHECKPOINT_DIR/code_lora_libero/adapter \
-  --suites libero_spatial libero_goal --init-states 0:50 --output runs/libero_pro_cf
-
-python -m benchmarks.libero_plus.run_closed_loop --num-gpus 8 --mode dual \
-  --checkpoint ... --adapter ... --suites libero_spatial libero_object libero_goal libero_10 \
-  --init-states 0:50 --output runs/libero_plus_cl
-```
-
-Both share `benchmarks/common/libero_mujoco.py:LiberoMujocoAdapter` (bit-exact MuJoCo
-snapshot/restore, OSC-pose implementation of the harness tool vocabulary). Pass the perturbation
-suite names registered by your installed fork with `--suites`; set `RUA_LIBERO_MODULE` if the fork uses
-a different package name; override `make_env` in `benchmarks/libero_pro/adapter.py` or
-`benchmarks/libero_plus/adapter.py` for perturbations that need extra constructor arguments.
-
-### Adding a simulator
-
-Subclass `benchmarks.common.adapter.SimEnvAdapter` (reset / public observation / chunk step /
-snapshot / restore / agent execution / canonical reset), then reuse
-`benchmarks.common.runner.counterfactual_main` and `closed_loop_main`, as in the LIBERO scripts.
-
-## Training
-
-```bash
-# Code-LoRA SFT on admitted recovery programs (LIBERO-Plus reference pipeline)
-python -m rua_dualmode.training.fit_code_recovery --help
-# State Forking Router: pre-dispatch advantage head and online RL trigger
-python -m rua_dualmode.router.selector --help
-python -m rua_dualmode.router.online_router_rl --help
-```
-
-The trainers keep the action head frozen and train `lora_*` parameters only; every saved adapter
-records the Gate 0 ACT max error in its `manifest.json`.
-
-## Notes
-
-* Paths are resolved by `rua_dualmode/paths.py` from `RUA_ROOT`, `CHECKPOINT_DIR`, `DATA_DIR`,
-  `RUN_DIR` (and `ROBOTWIN_ROOT`, `STARVLA_ROOT`, `CAPTAIN_ROOT`, `VLA_EVAL_ROOT`, `RUA_POLICY_PYTHON`).
-* The LIBERO-Plus reference stack in `rua_dualmode/libero/` keeps its original launch-permit
-  contracts (`configs/libero_plus/code_only.yaml`); the `benchmarks/` entry points do not need them.
-* No weights, datasets, rollouts or logs are part of this repository.
+* All paths are resolved exclusively from environment variables (`RUA_ROOT`, `CHECKPOINT_DIR`,
+  `DATA_DIR`, `RUN_DIR`, `RUA_VAULT_DIR`). Missing local weights or frozen protocol manifests cause
+  the corresponding host-dependent tests to `pytest.skip` cleanly.
+* No weights, datasets, rollouts, logs, or binary artifacts are tracked in this repository.
 
 ## License
 

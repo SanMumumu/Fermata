@@ -35,42 +35,36 @@ def load_policy(spec: str, **kwargs: Any) -> DualModePolicy:
 
 
 class KinematicFailureMonitor:
-    """Wraps :class:`rua_dualmode.monitor.kinematic.GenericKinematicMonitorV21` for any arm count.
+    """Unified public kinematic failure monitor backed by `rua_unified.core.monitor.UniversalKinematicMonitor`.
 
-    Only proprioception is used. Single-arm robots are padded to the 14-D bimanual layout the
-    monitor was designed for, with the missing arm frozen (zero velocity, never triggers).
+    Only public proprioception is used (`qpos`, end-effector xyz, normalized gripper aperture).
+    Works seamlessly for both single-arm (e.g. Franka LIBERO) and bimanual (ALOHA / ARX-X5) robots.
     """
 
-    def __init__(self, step_limit: int, **monitor_kwargs: Any) -> None:
-        from rua_dualmode.monitor.kinematic import GenericKinematicMonitorV21
+    def __init__(self, step_limit: int, *, embodiment: str | None = None, **monitor_kwargs: Any) -> None:
+        from rua_unified.core.monitor import UniversalKinematicMonitor
+        from rua_unified.embodiment import load_embodiment_config, load_shared_hyperparams
 
-        self.impl = GenericKinematicMonitorV21(step_limit=step_limit, **monitor_kwargs)
-
-    @staticmethod
-    def _to14(qpos: np.ndarray, gripper: dict[str, float], arms: list[str]) -> np.ndarray:
-        """Map robot qpos to the monitor layout [arm0 j0..j5, grip0, arm1 j0..j5, grip1]."""
-        q = np.asarray(qpos, dtype=np.float32).reshape(-1)
-        if len(arms) > 1 and q.size == 14:
-            return q
-        q14 = np.zeros(14, dtype=np.float32)
-        q14[: min(6, q.size)] = q[:6]
-        q14[6] = float(gripper.get(arms[0], q[-1] if q.size else 0.0))
-        return q14
+        self.embodiment = load_embodiment_config(embodiment or "aloha_robotwin")
+        hp = load_shared_hyperparams()
+        mon_hp = dict(hp["monitor"])
+        for k, v in monitor_kwargs.items():
+            if k in mon_hp:
+                mon_hp[k] = v
+        hp_copy = dict(hp)
+        hp_copy["monitor"] = mon_hp
+        self.impl = UniversalKinematicMonitor(self.embodiment, step_limit=step_limit, hyperparams=hp_copy)
 
     def _update_one(self, qpos, ee, gripper, chunk=None) -> dict[str, Any]:
-        arms = list(ee)
-        left = np.asarray(ee[arms[0]], dtype=np.float32)
-        right = np.asarray(ee[arms[1]], dtype=np.float32) if len(arms) > 1 else np.zeros(3, np.float32)
-        new_chunk = None
-        if chunk is not None:
-            c = np.asarray(chunk, dtype=np.float32)
-            if c.ndim == 2 and c.shape[1] == 14:
-                new_chunk = c
-            elif c.ndim == 2:
-                new_chunk = np.zeros((c.shape[0], 14), dtype=np.float32)
-                new_chunk[:, : min(6, c.shape[1])] = c[:, :6]
-                new_chunk[:, 6] = c[:, -1]
-        return self.impl.update(self._to14(qpos, gripper, arms), left, right, new_chunk=new_chunk)
+        ee_keys = list(ee)
+        arms = self.embodiment.arms
+        ee_map: dict[str, np.ndarray] = {}
+        ap_map: dict[str, float] = {}
+        for i, arm in enumerate(arms):
+            src_k = arm if arm in ee else (ee_keys[i] if i < len(ee_keys) else ee_keys[0])
+            ee_map[arm] = np.asarray(ee[src_k], dtype=np.float32)
+            ap_map[arm] = float(gripper.get(arm, gripper.get(src_k, 1.0)))
+        return self.impl.update(np.asarray(qpos, dtype=np.float32), ee_map, ap_map, new_chunk=chunk)
 
     def update(self, obs: PublicObservation, chunk: np.ndarray | None = None) -> dict[str, Any]:
         """Update with every executed control step (``obs.extra['substeps']``) when available."""

@@ -1,0 +1,71 @@
+# Hardware & Public Sensor I/O Configuration: Single-Arm Franka Panda (LIBERO-Pro / LIBERO-Plus)
+# Contains ONLY objective physical robot & sensor specifications (ZERO task or hyperparameter tuning).
+
+embodiment_id: franka_libero
+supported_benchmarks:
+  - libero_pro
+  - libero_plus
+
+arms:
+  - single
+
+dof_total: 8
+action_dim: 7
+action_chunk_size: 16
+control_hz: 20.0
+
+joint_names:
+  single:
+    - panda_joint1
+    - panda_joint2
+    - panda_joint3
+    - panda_joint4
+    - panda_joint5
+    - panda_joint6
+    - panda_joint7
+    - panda_finger_joint
+
+joint_indices:
+  single_arm: [0, 1, 2, 3, 4, 5, 6]
+  single_gripper: 7
+
+cameras:
+  global_cameras:
+    - agentview_image
+  wrist_cameras:
+    single:
+      name: robot0_eye_in_hand_image
+      stereo_baseline_mm: 30.0
+      default_hover_dist_mm: 100.0
+  image_size_hw: [256, 256]
+  calibration_reader: public_mujoco_camera_api
+
+workspace_bounds_mm:
+  x_min_max: [-450.0, 450.0]
+  y_min_max: [-450.0, 450.0]
+  z_min_max: [780.0, 1450.0]
+  table_z_mm: 820.0
+  safe_center_xy_mm: [0.0, 0.0]
+
+gripper:
+  raw_open: 0.08
+  raw_close: 0.0
+  holding_norm_min: 0.08
+  holding_norm_max: 0.85
+  idle_open_threshold: 0.85
+  action_open_val: -1.0
+  action_close_val: 1.0
+
+home_qpos: [0.0, -0.161, 0.0, -2.444, 0.0, 2.226, 0.785, 0.08]
+short_budget_skip_home_steps: 60
+default_burst_steps: 80
+
+system1_backbones:
+  default: starvla_qwen_pi
+  bindings:
+    starvla_qwen_pi:
+      family: StarVLA-QwenPI
+      checkpoint_path: ${CHECKPOINT_DIR}/Qwen3-VL-PI-LIBERO-4in1/checkpoints/steps_100000_pytorch_model.pt
+      unnorm_key: libero_4in1
+      hidden_dim: 2560
+      query_tokens: 16

@@ -1,0 +1,85 @@
+# Hardware & Public Sensor I/O Configuration: Dual-Arm ALOHA (RoboTwin 2.0)
+# Contains ONLY objective physical robot & sensor specifications (ZERO task or hyperparameter tuning).
+
+embodiment_id: aloha_robotwin
+supported_benchmarks:
+  - robotwin_2_0
+
+arms:
+  - left
+  - right
+
+dof_total: 14
+action_dim: 14
+action_chunk_size: 50
+control_hz: 25.0
+
+joint_names:
+  left:
+    - left_waist
+    - left_shoulder
+    - left_elbow
+    - left_forearm_roll
+    - left_wrist_angle
+    - left_wrist_rotate
+    - left_gripper
+  right:
+    - right_waist
+    - right_shoulder
+    - right_elbow
+    - right_forearm_roll
+    - right_wrist_angle
+    - right_wrist_rotate
+    - right_gripper
+
+joint_indices:
+  left_arm: [0, 1, 2, 3, 4, 5]
+  left_gripper: 6
+  right_arm: [7, 8, 9, 10, 11, 12]
+  right_gripper: 13
+
+cameras:
+  global_cameras:
+    - head_camera
+  wrist_cameras:
+    left:
+      name: left_camera
+      stereo_baseline_mm: 35.0
+      default_hover_dist_mm: 110.0
+    right:
+      name: right_camera
+      stereo_baseline_mm: 35.0
+      default_hover_dist_mm: 110.0
+  image_size_hw: [224, 224]
+  calibration_reader: public_sapien_camera_api
+
+workspace_bounds_mm:
+  x_min_max: [-420.0, 420.0]
+  y_min_max: [-350.0, 320.0]
+  z_min_max: [720.0, 1280.0]
+  table_z_mm: 741.0
+  safe_center_xy_mm: [0.0, -120.0]
+
+gripper:
+  raw_open: 0.045
+  raw_close: 0.0
+  holding_norm_min: 0.06
+  holding_norm_max: 0.88
+  idle_open_threshold: 0.85
+  action_open_val: 1.0
+  action_close_val: 0.0
+
+home_qpos: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+short_budget_skip_home_steps: 80
+default_burst_steps: 125
+
+system1_backbones:
+  default: starvla_qwen_oft
+  bindings:
+    starvla_qwen_oft:
+      family: StarVLA-QwenOFT
+      checkpoint_path: ${CHECKPOINT_DIR}/Qwen3-VL-OFT-RoboTwin2-All/checkpoints/steps_140000_pytorch_model.pt
+      checkpoint_sha256: fea31ea190fd729aad23677c8d8b40b22b6441b5a22d0b71dcacfbbbaba175f1
+      unnorm_key: robotwin2_all
+      hidden_dim: 2560
+      query_tokens: 50
