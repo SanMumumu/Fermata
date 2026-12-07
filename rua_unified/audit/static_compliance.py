@@ -275,7 +275,7 @@ def run_full_static_compliance_audit(
     yaml_files_scanned = 0
 
     for py_file in sorted(src_root.rglob("*.py")):
-        rel = str(py_file.relative_to(root))
+        rel = py_file.relative_to(root).as_posix()
         # Exempt the auditor definition file itself from matching its own forbidden-symbol constants
         if rel.endswith("audit/static_compliance.py"):
             continue
@@ -296,7 +296,7 @@ def run_full_static_compliance_audit(
 
     for yml_file in sorted(cfg_root.rglob("*.yaml")):
         yaml_files_scanned += 1
-        rel = str(yml_file.relative_to(root))
+        rel = yml_file.relative_to(root).as_posix()
         parsed = yaml.safe_load(yml_file.read_text(encoding="utf-8"))
         _scan_yaml_strings(parsed, rel, lowered_tasks, hack_violations)
 

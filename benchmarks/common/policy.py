@@ -5,11 +5,14 @@ from __future__ import annotations
 import importlib
 import json
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
 
 from benchmarks.common.adapter import PublicObservation
+
+if TYPE_CHECKING:
+    from rua_unified.embodiment import EmbodimentConfig
 
 
 class DualModePolicy(Protocol):
@@ -41,11 +44,15 @@ class KinematicFailureMonitor:
     Works seamlessly for both single-arm (e.g. Franka LIBERO) and bimanual (ALOHA / ARX-X5) robots.
     """
 
-    def __init__(self, step_limit: int, *, embodiment: str | None = None, **monitor_kwargs: Any) -> None:
+    def __init__(self, step_limit: int, *, embodiment: str | EmbodimentConfig | None = None,
+                 **monitor_kwargs: Any) -> None:
         from rua_unified.core.monitor import UniversalKinematicMonitor
-        from rua_unified.embodiment import load_embodiment_config, load_shared_hyperparams
+        from rua_unified.embodiment import EmbodimentConfig, load_embodiment_config, load_shared_hyperparams
 
-        self.embodiment = load_embodiment_config(embodiment or "aloha_robotwin")
+        self.embodiment = (
+            embodiment if isinstance(embodiment, EmbodimentConfig)
+            else load_embodiment_config(embodiment or "aloha_robotwin")
+        )
         hp = load_shared_hyperparams()
         mon_hp = dict(hp["monitor"])
         for k, v in monitor_kwargs.items():
