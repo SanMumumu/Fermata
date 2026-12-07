@@ -19,9 +19,12 @@ from __future__ import annotations
 
 import abc
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from rua_unified.embodiment import EmbodimentConfig
 
 
 @dataclass
@@ -40,6 +43,8 @@ class PublicObservation:
 class SimEnvAdapter(abc.ABC):
     """Minimal interface between a simulator and the RUA dual-mode stack."""
 
+    #: Hardware configuration for the kinematic monitor, when provided by the adapter.
+    embodiment: EmbodimentConfig | None = None
     #: arm names in robot order, e.g. ("left", "right") for RoboTwin or ("arm",) for LIBERO.
     arms: tuple[str, ...] = ("arm",)
     #: control steps consumed by one ACT chunk (used for budgets).

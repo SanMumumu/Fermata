@@ -27,6 +27,7 @@ def run_episode(env: SimEnvAdapter, policy: DualModePolicy, task: str, init_stat
                 monitor_kwargs: dict[str, Any]) -> dict[str, Any]:
     horizon = env.max_steps(task)
     obs = env.reset(task, init_state, seed)
+    monitor_kwargs = {"embodiment": env.embodiment, **monitor_kwargs}
     monitor = KinematicFailureMonitor(step_limit=horizon, **monitor_kwargs)
     events: list[dict[str, Any]] = []
     switches = 0

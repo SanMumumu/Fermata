@@ -29,7 +29,7 @@ MAX_STEPS = {"libero_spatial": 220, "libero_object": 280, "libero_goal": 300, "l
 class LiberoMujocoAdapter(SimEnvAdapter):
     arms = ("arm",)
     chunk_steps = 8
-    #: python module exposing ``benchmark`` + ``get_libero_path`` (LIBERO API)
+    #: LIBERO package exposing ``benchmark``, ``envs``, and ``get_libero_path``.
     libero_module = "libero.libero"
     #: OSC_POSE delta scale: one unit of action moves ~ this many metres per control step
     osc_pos_scale_m = 0.015
@@ -75,11 +75,11 @@ class LiberoMujocoAdapter(SimEnvAdapter):
         return int(os.environ.get("RUA_LIBERO_MAX_STEPS", 400))
 
     def make_env(self, suite: str, tid: int, seed: int):
-        from libero.libero.envs import OffScreenRenderEnv
+        envs = importlib.import_module(self.libero_module + ".envs")
 
         task = self._suite_objs[suite].get_task(tid)
         bddl = os.path.join(self.lib.get_libero_path("bddl_files"), task.problem_folder, task.bddl_file)
-        env = OffScreenRenderEnv(bddl_file_name=bddl, camera_heights=self.resolution, camera_widths=self.resolution)
+        env = envs.OffScreenRenderEnv(bddl_file_name=bddl, camera_heights=self.resolution, camera_widths=self.resolution)
         env.seed(seed)
         return env, task.language
 

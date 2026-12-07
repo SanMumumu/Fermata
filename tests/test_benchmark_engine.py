@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import copy
+import sys
+from types import ModuleType, SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 
 from benchmarks.common import cli, closed_loop, counterfactual
 from benchmarks.common.adapter import PublicObservation, SimEnvAdapter
-from benchmarks.common.policy import LinearStateForkingRouter
+from benchmarks.common.libero_mujoco import LiberoMujocoAdapter
+from benchmarks.common.policy import KinematicFailureMonitor, LinearStateForkingRouter
+from rua_unified.embodiment import load_embodiment_config
 
 
 class ToyAdapter(SimEnvAdapter):
@@ -108,3 +113,45 @@ def test_closed_loop_dual_vs_act_only():
     base = closed_loop.run_episode(ToyAdapter(), ToyPolicy(), "toy", 1, mode="act_only", **kw)
     assert dual["success"] and dual["switches"] == 1
     assert not base["success"] and base["switches"] == 0
+
+
+def test_benchmark_monitors_use_adapter_embodiment(monkeypatch):
+    env = ToyAdapter()
+    env.embodiment = load_embodiment_config("franka_libero")
+    closed_monitor = Mock(wraps=KinematicFailureMonitor)
+    cut_monitor = Mock(wraps=KinematicFailureMonitor)
+    monkeypatch.setattr(closed_loop, "KinematicFailureMonitor", closed_monitor)
+    monkeypatch.setattr(counterfactual, "KinematicFailureMonitor", cut_monitor)
+    kwargs = dict(seed=0, router=None, agent_budget=100, agent_rounds=2,
+                  reset_mode="table_repaired", monitor_kwargs={"earliest_step": 40})
+
+    result = closed_loop.run_episode(env, ToyPolicy(), "toy", 0, mode="dual", max_switches=2, **kwargs)
+    assert result["switches"] == 1
+    assert closed_monitor.call_count == 2
+    assert all(call.kwargs["embodiment"] is env.embodiment for call in closed_monitor.call_args_list)
+
+    counterfactual.evaluate_case(env, ToyPolicy(), "toy", 0, branches=("act_continue",), cut_step=40, **kwargs)
+    assert cut_monitor.call_args.kwargs["embodiment"] is env.embodiment
+
+
+def test_libero_adapter_creates_env_from_configured_package(monkeypatch, tmp_path):
+    package = ModuleType("custom_libero")
+    package.get_libero_path = Mock(return_value=tmp_path)
+    benchmark = ModuleType("custom_libero.benchmark")
+    task = SimpleNamespace(problem_folder="suite", bddl_file="task.bddl", language="reach")
+    suite = SimpleNamespace(n_tasks=1, get_task=Mock(return_value=task))
+    benchmark.get_benchmark_dict = Mock(return_value={"suite": lambda: suite})
+    envs = ModuleType("custom_libero.envs")
+    envs.OffScreenRenderEnv = Mock()
+    for module in (package, benchmark, envs):
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+    monkeypatch.setattr(LiberoMujocoAdapter, "libero_module", package.__name__)
+
+    adapter = LiberoMujocoAdapter(["suite"], resolution=64)
+    env, instruction = adapter.make_env("suite", 0, seed=17)
+
+    envs.OffScreenRenderEnv.assert_called_once_with(
+        bddl_file_name=str(tmp_path / "suite" / "task.bddl"), camera_heights=64, camera_widths=64,
+    )
+    env.seed.assert_called_once_with(17)
+    assert instruction == "reach"
