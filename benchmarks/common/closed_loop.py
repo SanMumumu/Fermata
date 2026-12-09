@@ -27,7 +27,7 @@ def run_episode(env: SimEnvAdapter, policy: DualModePolicy, task: str, init_stat
                 monitor_kwargs: dict[str, Any]) -> dict[str, Any]:
     horizon = env.max_steps(task)
     obs = env.reset(task, init_state, seed)
-    monitor = KinematicFailureMonitor(step_limit=horizon, **monitor_kwargs)
+    monitor = KinematicFailureMonitor.for_env(env, step_limit=horizon, **monitor_kwargs)
     events: list[dict[str, Any]] = []
     switches = 0
     t0 = time.time()
@@ -57,7 +57,7 @@ def run_episode(env: SimEnvAdapter, policy: DualModePolicy, task: str, init_stat
         events.append({"step": obs.step, "reason": info["reason"], "routed": "agent",
                        "agent_controls": used, "rounds": rounds, "reset": reset})
         obs = env.public_observation()
-        monitor = KinematicFailureMonitor(step_limit=horizon, **monitor_kwargs)
+        monitor = KinematicFailureMonitor.for_env(env, step_limit=horizon, **monitor_kwargs)
     return {"task": task, "init_state": init_state, "seed": seed, "mode": mode,
             "success": bool(env.success()), "steps": obs.step, "switches": switches,
             "events": events, "seconds": time.time() - t0}

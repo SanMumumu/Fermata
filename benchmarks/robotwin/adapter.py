@@ -22,11 +22,12 @@ DEFAULT_TASKS = ("hanging_mug", "open_microwave", "place_object_basket", "stack_
 
 class RoboTwinAdapter(SimEnvAdapter):
     arms = ("left", "right")
+    embodiment_id = "aloha_robotwin"
     chunk_steps = 50
 
     def __init__(self, tasks: list[str] | None = None, setting: str = "demo_randomized",
                  num_init_states: int = 100, seed_offset: int = 100000, step_limit: int | None = None,
-                 harness_version: str = "full") -> None:
+                 harness_version: str = "lite") -> None:
         from fermata.sim.robotwin.collect import CFG
 
         self.cfg = CFG

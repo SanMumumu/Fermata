@@ -34,6 +34,14 @@ def load_policy(spec: str, **kwargs: Any) -> DualModePolicy:
     return getattr(importlib.import_module(module), name)(**kwargs)
 
 
+def env_embodiment_id(env: Any) -> str:
+    """Embodiment id declared by a :class:`SimEnvAdapter`; raises instead of guessing."""
+    emb_id = getattr(env, "embodiment_id", None)
+    if not emb_id:
+        raise ValueError(f"{type(env).__name__} does not declare `embodiment_id`")
+    return str(emb_id)
+
+
 class KinematicFailureMonitor:
     """Unified public kinematic failure monitor backed by `fermata.core.monitor.UniversalKinematicMonitor`.
 
@@ -41,11 +49,14 @@ class KinematicFailureMonitor:
     Works seamlessly for both single-arm (e.g. Franka LIBERO) and bimanual (ALOHA / ARX-X5) robots.
     """
 
-    def __init__(self, step_limit: int, *, embodiment: str | None = None, **monitor_kwargs: Any) -> None:
+    def __init__(self, step_limit: int, *, embodiment: str | Any, **monitor_kwargs: Any) -> None:
         from fermata.core.monitor import UniversalKinematicMonitor
-        from fermata.embodiment import load_embodiment_config, load_shared_hyperparams
+        from fermata.embodiment import EmbodimentConfig, load_embodiment_config, load_shared_hyperparams
 
-        self.embodiment = load_embodiment_config(embodiment or "aloha_robotwin")
+        if embodiment is None or embodiment == "":
+            raise ValueError("KinematicFailureMonitor needs an explicit embodiment (e.g. 'franka_libero'); "
+                             "silent fallback to a bimanual embodiment is not allowed")
+        self.embodiment = embodiment if isinstance(embodiment, EmbodimentConfig) else load_embodiment_config(embodiment)
         hp = load_shared_hyperparams()
         mon_hp = dict(hp["monitor"])
         for k, v in monitor_kwargs.items():
@@ -55,16 +66,37 @@ class KinematicFailureMonitor:
         hp_copy["monitor"] = mon_hp
         self.impl = UniversalKinematicMonitor(self.embodiment, step_limit=step_limit, hyperparams=hp_copy)
 
-    def _update_one(self, qpos, ee, gripper, chunk=None) -> dict[str, Any]:
-        ee_keys = list(ee)
+    @classmethod
+    def for_env(cls, env: Any, step_limit: int, **monitor_kwargs: Any) -> "KinematicFailureMonitor":
+        """Bind the monitor to the adapter's declared embodiment (``env.embodiment_id``)."""
+        return cls(step_limit, embodiment=env_embodiment_id(env), **monitor_kwargs)
+
+    @property
+    def embodiment_id(self) -> str:
+        return self.embodiment.embodiment_id
+
+    @property
+    def proprio_dim(self) -> int:
+        """Public proprioception width: arm joints + one gripper aperture per arm."""
+        return int(self.embodiment.dof_total)
+
+    def _arm_map(self, values: dict[str, Any], what: str) -> dict[str, Any]:
         arms = self.embodiment.arms
-        ee_map: dict[str, np.ndarray] = {}
-        ap_map: dict[str, float] = {}
-        for i, arm in enumerate(arms):
-            src_k = arm if arm in ee else (ee_keys[i] if i < len(ee_keys) else ee_keys[0])
-            ee_map[arm] = np.asarray(ee[src_k], dtype=np.float32)
-            ap_map[arm] = float(gripper.get(arm, gripper.get(src_k, 1.0)))
-        return self.impl.update(np.asarray(qpos, dtype=np.float32), ee_map, ap_map, new_chunk=chunk)
+        keys = list(values)
+        if len(keys) != len(arms):
+            raise ValueError(f"{self.embodiment.embodiment_id} has {len(arms)} arm(s) {arms} but the observation "
+                             f"provides {what} for {len(keys)}: {keys}; refusing to duplicate or drop arms")
+        if all(a in values for a in arms):
+            return {a: values[a] for a in arms}
+        return {a: values[k] for a, k in zip(arms, keys)}
+
+    def _update_one(self, qpos, ee, gripper, chunk=None) -> dict[str, Any]:
+        q = np.asarray(qpos, dtype=np.float32).reshape(-1)
+        if q.shape[0] != self.proprio_dim:
+            raise ValueError(f"{self.embodiment.embodiment_id} expects {self.proprio_dim}-D public qpos, got {q.shape[0]}")
+        ee_map = {a: np.asarray(v, dtype=np.float32) for a, v in self._arm_map(dict(ee), "end-effector").items()}
+        ap_map = {a: float(v) for a, v in self._arm_map(dict(gripper), "gripper").items()}
+        return self.impl.update(q, ee_map, ap_map, new_chunk=chunk)
 
     def update(self, obs: PublicObservation, chunk: np.ndarray | None = None) -> dict[str, Any]:
         """Update with every executed control step (``obs.extra['substeps']``) when available."""

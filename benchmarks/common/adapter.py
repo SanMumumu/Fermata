@@ -42,6 +42,9 @@ class SimEnvAdapter(abc.ABC):
 
     #: arm names in robot order, e.g. ("left", "right") for RoboTwin or ("arm",) for LIBERO.
     arms: tuple[str, ...] = ("arm",)
+    #: id of the ``configs/embodiments/<id>.yaml`` hardware config the monitor / executor / router bind to.
+    #: Every concrete adapter must set it; there is no silent default.
+    embodiment_id: str | None = None
     #: control steps consumed by one ACT chunk (used for budgets).
     chunk_steps: int = 8
 

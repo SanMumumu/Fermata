@@ -15,6 +15,7 @@ class ToyAdapter(SimEnvAdapter):
     """1-D point robot that stalls at x=0.5 under ACT; the Agent can push it to the goal x=1."""
 
     arms = ("arm",)
+    embodiment_id = "franka_libero"  # single arm: 7 joints + 1 gripper aperture
 
     def task_names(self):
         return ["toy"]
@@ -31,7 +32,7 @@ class ToyAdapter(SimEnvAdapter):
 
     def public_observation(self, substeps=None):
         extra = {"substeps": substeps} if substeps else {}
-        q = np.array([self.x, 0, 0, 0, 0, 0, self.g], dtype=np.float32)
+        q = np.array([self.x, 0, 0, 0, 0, 0, 0, self.g], dtype=np.float32)
         return PublicObservation(images={"cam": np.zeros((4, 4, 3), np.uint8)}, instruction="reach",
                                  qpos=q, ee_xyz_m={"arm": np.array([self.x, 0, 0])}, gripper={"arm": self.g},
                                  step=self.t, extra=extra)
@@ -41,7 +42,7 @@ class ToyAdapter(SimEnvAdapter):
         for a in chunk:
             self.x = min(0.5, self.x + float(a[0])) if self.x < 0.5 else self.x
             self.t += 1
-            subs.append((np.array([self.x, 0, 0, 0, 0, 0, self.g]), {"arm": np.array([self.x, 0, 0])}, {"arm": self.g}))
+            subs.append((np.array([self.x, 0, 0, 0, 0, 0, 0, self.g]), {"arm": np.array([self.x, 0, 0])}, {"arm": self.g}))
         return self.public_observation(subs)
 
     def success(self):

@@ -99,7 +99,7 @@ def evaluate_case(env: SimEnvAdapter, policy: DualModePolicy, task: str, init_st
                   reset_mode: str, monitor_kwargs: dict[str, Any]) -> dict[str, Any]:
     horizon = env.max_steps(task)
     obs = env.reset(task, init_state, seed)
-    monitor = KinematicFailureMonitor(step_limit=horizon, **monitor_kwargs)
+    monitor = KinematicFailureMonitor.for_env(env, step_limit=horizon, **monitor_kwargs)
     obs, info = _act_until(env, policy, obs, cut_step if cut_step is not None else horizon, monitor)
     case: dict[str, Any] = {"task": task, "init_state": init_state, "seed": seed, "cut_step": obs.step,
                             "monitor_reason": info.get("reason")}

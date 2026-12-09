@@ -16,7 +16,10 @@ def _cases(env: SimEnvAdapter, args) -> list[tuple[str, int]]:
 
 
 def _policy(args, default_policy: str):
-    return load_policy(args.policy or default_policy, checkpoint=args.checkpoint, adapter=args.adapter)
+    kwargs = {"checkpoint": args.checkpoint, "adapter": args.adapter}
+    if getattr(args, "backbone", None):
+        kwargs["backbone_key"] = args.backbone
+    return load_policy(args.policy or default_policy, **kwargs)
 
 
 def counterfactual_main(description: str, make_env: Callable[[Any], SimEnvAdapter], default_policy: str,

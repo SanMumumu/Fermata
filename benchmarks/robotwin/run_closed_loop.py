@@ -18,8 +18,10 @@ def add_args(parser) -> None:
     g.add_argument("--num-init-states", type=int, default=100, help="Registered initial states per task")
     g.add_argument("--seed-offset", type=int, default=100000, help="Simulator seed = offset + init_state + --seed")
     g.add_argument("--step-limit", type=int, default=None)
-    g.add_argument("--harness-version", default="full", choices=("core", "lite", "full"),
-                   help="full = RGB metric depth + pre-grounded 3D scene + 4-hook closed-loop tool bank")
+    g.add_argument("--harness-version", default="lite", choices=("core", "lite", "full"),
+                   help="full = RGB metric depth + pre-grounded 3D scene + 4-hook tool bank "
+                        "(experimental: needs a perception client wired into the adapter and a policy "
+                        "trained on the full-harness protocol)")
 
 
 def make_env(args) -> RoboTwinAdapter:
