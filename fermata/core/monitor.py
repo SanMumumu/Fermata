@@ -219,6 +219,15 @@ class UniversalKinematicMonitor:
         flips = flips_a if len(self.embodiment.arms) == 1 else (flips_a + flips_b)
         last_jump = float(self.chunk_jumps[-1]) if self.chunk_jumps else 0.0
 
+        if len(self.embodiment.arms) == 1:
+            # Single-arm embodiment: the second-arm slots are absent (0.0), never a copy of arm 0.
+            b_net35 = b_path35 = b_net50 = b_path50 = 0.0
+            b_rev50 = 0
+            span35 = float(ap_a35.max() - ap_a35.min())
+            span50 = float(ap_a50.max() - ap_a50.min())
+            ap_b_now = 0.0
+        else:
+            ap_b_now = float(ap_b50[-1])
         return {
             "progress_ratio": float(self.step_count / self.step_limit),
             "arm0_ee_net_mm_w35": a_net35,
@@ -233,7 +242,7 @@ class UniversalKinematicMonitor:
             "arm1_axis_reversals_w50": float(b_rev50),
             "qpos_vel_mean_w35": q_vel_mean,
             "arm0_aperture_now": float(ap_a50[-1]),
-            "arm1_aperture_now": float(ap_b50[-1]),
+            "arm1_aperture_now": ap_b_now,
             "max_aperture_span_w35": span35,
             "max_aperture_span_w50": span50,
             "gripper_flips_w50": float(flips),
