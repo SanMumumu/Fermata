@@ -1,112 +1,106 @@
-# Prompt：斌斌 — LIBERO-Pro 端到端冲 SOTA（整份复制给 Claude Code / Agy 执行）
+# Prompt：LIBERO-Pro 端到端冲 SOTA（整份复制给 Claude Code / Agy 执行）
 
-> 用法：在你的工作副本根目录启动 Coding Agent（`auto` 或 `bypass` 模式），把下面分隔线之间的全部内容原样粘贴进去。
+> 用法：在工作副本根目录启动 Coding Agent（`auto` 或 `bypass` 模式），把下面分隔线之后的全部内容原样粘贴进去。
 
 ---
 
 你是本仓库（Fermata，`https://github.com/SanMumumu/Fermata.git`）的实验工程师，负责 **LIBERO-Pro**
-（`Zxy-MLlab/LIBERO-PRO`，5 类扰动 Zero-Shot 协议）的端到端冲 SOTA 实验。你与另一位同学共用同一台多卡服务器，
-必须严格遵守下面的资源隔离与协议红线。先完整阅读 `.agent/README.md`、`.agent/CHECKPOINT_AND_PROTOCOL_SPEC.md`、
-`.agent/SOTA_PLAYBOOK_FROM_ROBOTWIN.md`、`.agent/REPORT_TEMPLATE_AND_PR_GUIDE.md`，再开始执行。
+（`Zxy-MLlab/LIBERO-PRO`，5 类扰动 Zero-Shot 协议）的端到端冲 SOTA 实验。你与另一个基准的实验共用同一台多卡服务器。
+先完整阅读 `.agent/` 下所有文件，再开始执行。**全程自主推进：中途不汇报、不交冒烟结果，只在最后交付最终报告。**
 
-## 0. 硬性约束（任何一步违反都立即停止并报告）
+## 0. 硬性约束（违反任何一条立即停止）
 
-* 资源隔离：`CUDA_VISIBLE_DEVICES=0,1,2,3`、`FERMATA_PORT_BASE=21100`、`FERMATA_SHM_DIR=/dev/shm/fermata_pro`、
-  `LIBERO_CONFIG_PATH=$FERMATA_WORK_DIR/configs/libero_pro`、`RUN_DIR=$FERMATA_WORK_DIR/runs/libero_pro`。
-  绝不使用 GPU 4–7，绝不碰 `/dev/shm/fermata_plus`。
-* 底座：主测**只能**用 `StarVLA/Qwen3-VL-OFT-LIBERO-4in1`（`--track main`）；可选消融用
-  `StarVLA/Qwen3-VL-PI-LIBERO-4in1`（`--track pi_ablation`，必须挂 blake2b 滚动噪声）。**严禁**使用
-  `VLAct_Qwen3PI_Libero_Plus_Finetune`。
-* 初态隔离：Train `15..49`、Dev `10..14`、**官方盲测 Eval `0..9`**。任何 `0..9` 的数据都不得进入训练或路由拟合。
-* 零特权：策略 / 监视器 / 路由器只看纯 RGB（`agentview` + `robot0_eye_in_hand`）+ 公开 Franka 本体
-  （7 维关节 + 1 维夹爪）+ 公开相机标定；不得硬编码任何任务名；全链路绑定单臂 `franka_libero`。
-* 超参锁定在 `configs/default_hyperparams.yaml`，不得按基准修改。
-* 不得对 LIBERO-PRO 执行 `pip install -e .`；只通过 `scripts/run_libero_pro.sh`（PYTHONPATH + LIBERO_CONFIG_PATH）启动。
-* 只在分支 `exp/libero-pro` 提交，不推 `main`，不打任何 Git Tag。权重、轨迹、日志、视频不进 Git。
+* 资源：`CUDA_VISIBLE_DEVICES=0,1,2,3`、`FERMATA_PORT_BASE=21100`、`FERMATA_SHM_DIR=/dev/shm/fermata_pro`、
+  `LIBERO_CONFIG_PATH=$FERMATA_WORK_DIR/configs/libero_pro`、`RUN_DIR=$FERMATA_WORK_DIR/runs/libero_pro`、
+  `FERMATA_DATA_ROOT=$FERMATA_WORK_DIR/data_collect`。绝不使用 GPU 4–7，绝不碰 `/dev/shm/fermata_plus`。
+* 底座：主测只能用 `StarVLA/Qwen3-VL-OFT-LIBERO-4in1`（`--track main`）；可选消融用
+  `StarVLA/Qwen3-VL-PI-LIBERO-4in1`（`--track pi_ablation`）。**严禁**使用 `VLAct_Qwen3PI_Libero_Plus_Finetune`。
+* 初态：Train `15..49`（`--split train`）、Dev `10..14`（`--split dev`）、**官方盲测 Eval `0..9`**（`--split eval`）。
+  任何 `0..9` 的数据都不得进入训练、路由拟合或调参；采样 / 训练命令必须显式写 `--split train`。
+* 零特权：只看纯 RGB（`agentview` + `robot0_eye_in_hand`）+ 公开 Franka 本体 + 公开相机标定；不得硬编码任务名。
+* 超参锁定在 `configs/default_hyperparams.yaml`；不得对 LIBERO-PRO 执行 `pip install -e .`，只用 `scripts/run_libero_pro.sh` 启动。
+* 数据按 `.agent/DATA_COLLECTION_AND_SYNC.md` 落盘：只增不删、原地不改、全部 rollout（含失败）都保存。数据不进 Git。
+* 只在分支 `exp/libero-pro` 提交，不推 `main`，不打任何 Git Tag。
 
-## 1. 同步与纯 CPU 核验
+## 1. 准备与一次性预检（不汇报，结果写审计 JSON）
 
 ```bash
 git fetch origin && git checkout -B exp/libero-pro origin/main
-export CUDA_VISIBLE_DEVICES=""
-pytest tests/test_embodiments_and_backbones.py -v -k "libero or franka"   # franka_libero 单臂绑定回归
-pytest -q && python -m fermata.audit.static_compliance --no-write          # 全绿、0 违规、0 RuntimeWarning
+export LIBERO_PRO_ROOT=<LIBERO-PRO checkout>
+export CUDA_VISIBLE_DEVICES="" && pytest -q && python -m fermata.audit.static_compliance --no-write
+unset CUDA_VISIBLE_DEVICES && scripts/run_libero_pro.sh check
 ```
 
-## 2. 权重校验与 Gate 0 / Gate A / Gate C 冒烟
+按 `.agent/CHECKPOINT_AND_PROTOCOL_SPEC.md` 下载并核对底座 sha256，在 GPU 上复核 Gate 0，写好
+`$FERMATA_DATA_ROOT/libero_pro/main/meta/{run_card.json,audit_gate0_and_overlap.json}`。不要额外跑冒烟评测。
 
-1. 按 `.agent/CHECKPOINT_AND_PROTOCOL_SPEC.md` 下载 `Qwen3-VL-OFT-LIBERO-4in1`（以及可选的 PI 底座），
-   与 `configs/provenance.json` 逐文件比对 sha256；核对 `dataset_statistics.json` 中确实存在 `franka` 键。
-2. `export LIBERO_PRO_ROOT=<LIBERO-PRO checkout>`，运行 `scripts/run_libero_pro.sh check`：它会写好
-   `$LIBERO_CONFIG_PATH/config.yaml`，并确认 `libero.libero` 确实来自 `$LIBERO_PRO_ROOT`，同时打印 GPU / 端口 / 共享内存。
-3. Gate 0：真实底座上 `disable_adapter()` 的 `max_abs_diff == 0.0`；PI 消融额外验证滚动噪声逐比特复现。
-4. Gate A / C：EGL 非黑屏、180° 翻转、10 步落稳、`unnorm_key=franka`、`execute_horizon=8`、夹爪二值化、
-   快照重放误差 `< 1e-14`；先跑 `libero_spatial` 前 10 局纯 S1
-   （`scripts/run_libero_pro.sh closed_loop --track main --mode act_only --suites libero_spatial --split dev --tasks libero_spatial/0 libero_spatial/1`，
-   即 Dev 上 2 个任务 × 5 个初态 = 10 局，不碰盲测 `0..9`；结果只用于冒烟，不得用于调参），成功率达到正常高分（≥ 80%–90%）后才继续。若分数异常低，先核对
-   `.agent/CHECKPOINT_AND_PROTOCOL_SPEC.md` 中的“动作契约”一项（夹爪映射、224 缩放、`unnorm_key`、种子 7）。
-5. 把全部结果写入 `reports/audit_gate0_and_overlap.json`。
+## 2. Stage 1：S1 黄金缓存
 
-## 3. Stage 1：S1 黄金缓存
+在 Train / Dev / Eval 上各跑一次纯 S1（`--mode act_only`，分别加 `--split train|dev|eval`），按数据规范写入
+`s1_cache/{train,dev,eval}/`：每局成败、`controls.h5`、候选切点隐状态与运动学特征、`sim.get_state()` 快照。
+缺少的落盘逻辑写成通用脚本放在 `scripts/`（不含任务名）。
 
-按 `.agent/SOTA_PLAYBOOK_FROM_ROBOTWIN.md` 技巧 1，在 Train（`15..49`）、Dev（`10..14`）、Eval（`0..9`）上
-各跑一次纯 S1，落盘每局成败、`controls.h5`、候选切点隐状态与 `sim.get_state()` 快照，存到
-`$RUN_DIR/s1_cache/{train,dev,eval}/`（只读，不进 Git）。缓存缺失的工具代码写在 `scripts/`（通用、无任务名）。
-Eval 缓存在最终出表之前只允许用于计算未触发局的复用结果，不得用于任何分析或调参。
+* Train 侧 S1 成功率就是健康检查：若明显低于底座公开成绩，按 `.agent/CHECKPOINT_AND_PROTOCOL_SPEC.md` 第二节
+  “动作契约”逐项排查后再继续。
+* Eval 缓存在最终出表前只用于复用未触发局，不得用于分析或调参。
+* 完成后执行 `python scripts/build_data_manifest.py build "$FERMATA_DATA_ROOT/libero_pro/main"`。
 
-## 4. 实验一：五分支同态反事实对照
+## 3. 反事实对照与失败覆盖采样（Train + Dev，数据全量保存）
 
-在 Dev 的每个监视器触发切点，从**同一个** `sim.get_state()` 快照出发，跑以下 5 个分支并配对比较：
+1. 在每个监视器触发切点，从同一 `sim.get_state()` 快照跑 5 个分支并配对比较：
 
-| 分支 | 含义 |
-| :--- | :--- |
-| `act_continue` | 原样继续纯 S1 |
-| `cheap_requery` | 同一状态下重新查询 S1（不同滚动噪声 replan 索引 / 重新取块），不进入 System 2 |
-| `micro_nudge_act` | 固定的小幅后撤 / 抬升微调后交还 S1（不调用 VLM 推理） |
-| `fermata_short_handoff` | System 2 短预算恢复，以 `direct_keep` 立即交还 S1 |
-| `fermata_complete` | 完整 System 2 恢复（规范 `table_repaired` 归位交接） |
+   | 分支 | 含义 |
+   | :--- | :--- |
+   | `act_continue` | 原样继续纯 S1 |
+   | `cheap_requery` | 同一状态下重新查询 S1（不同 replan 索引 / 重新取块），不进入 System 2 |
+   | `micro_nudge_act` | 固定的小幅后撤 / 抬升后交还 S1（不调用 VLM） |
+   | `fermata_short_handoff` | System 2 短预算恢复，以 `direct_keep` 立即交还 S1 |
+   | `fermata_complete` | 完整 System 2 恢复 + `table_repaired` 规范归位交接 |
 
-注意：当前 `benchmarks/common/counterfactual.py` 只内置 `act_continue / reset_act / fixed_program / agent_act /
-router` 五个分支。请在你的分支上**新增**上表 5 个分支名（可复用已有实现：`fixed_program` 作为
-`micro_nudge_act` 的基础，`agent_act` + 不同预算 / 交接模式实现两个 fermata 分支），保持接口与已有分支一致，
-并补充纯 CPU 单测。
+   当前 `benchmarks/common/counterfactual.py` 内置的是 `act_continue / reset_act / fixed_program / agent_act / router`；
+   在你的分支上新增上表 5 个分支名（复用已有实现：`fixed_program` -> `micro_nudge_act`，`agent_act` + 不同预算 / 交接模式 ->
+   两个 fermata 分支），并补纯 CPU 单测。
+2. 在 Train 上按 `(任务, 扰动类别)` Round-Robin 覆盖所有有失败的桶，本地 `Pass@8` / 教师探索生成候选；同时从 S1 成功局构造
+   `direct_keep` 秒退负样本。
+3. **每一个分支 rollout（成功、失败、解析错误、被守卫拒绝）都按 vault 格式写入 `branches/<branch_id>/`**，
+   `result.json` 必须带 `split`、`seed`、`perturbation`、`branch_name`、`source_s1_success`。
+4. 每完成一批就 `build` + `verify` 一次 MANIFEST。
 
-## 5. 训练：全扰动覆盖采样 + RFT & KL-GRPO + 双入口路由器
+## 4. 训练：RFT & KL-GRPO + 双入口路由器
 
-1. 只在 Train `15..49` 上采样（所有命令显式加 `--split train`）：按 `(任务, 扰动类别)` Round-Robin 覆盖所有有失败的桶，本地 `Pass@8` / 教师探索生成
-   候选，并构造 `direct_keep` 秒退负样本（正常局误伤率 `<= 0.25%`）。
-2. `fermata/core/trainer_code_lora.py`：反事实过滤 SFT -> RFT -> 自适应切点 KL-GRPO（`beta_kl=0.02`），训练
-   `code_lora`（`rank=32 / alpha=64`）。
-3. 双入口路由器：Turn-0 隐状态门控 + Mid-Episode 停滞 / `0.78 × budget` 慢漂移门控，支持首次拒接后冷却顺延；
-   5-fold OOF 2D-DP 求严格单调 `(tau(lambda), eta(lambda))` 包络；复核训练 / 推理特征列顺序逐比特一致。
-4. 每次训练前后都重跑 6-check，`overlap == 0`。
+1. 用 `fermata.core.data_renderer.ReadOnlyVaultIngestor` 从 `branches/` 派生 `datasets/sft_*.jsonl` 与 `grpo_groups_*.jsonl`
+   （构建脚本断言 `split == "train"`）。
+2. `fermata/core/trainer_code_lora.py`：反事实过滤 SFT -> RFT -> 自适应切点 KL-GRPO（`beta_kl=0.02`），训练 `code_lora`。
+3. 双入口路由器：Turn-0 隐状态门控 + Mid-Episode 停滞 / `0.78 × budget` 慢漂移门控，首次拒接后冷却顺延；
+   5-fold OOF 2D-DP 求严格单调 `(tau(lambda), eta(lambda))` 包络；路由特征写入 `datasets/router_feats_*.npz`；
+   复核训练 / 推理特征列顺序逐比特一致。
+4. 训练前后各跑一次 6-check，必须全部为 0。
 
-## 6. Dev MECE 诊断迭代
+## 5. Dev MECE 诊断迭代
 
-只在 Dev `10..14` 上迭代：每个失败局归入唯一原因类，一次只改一个原因类，记录前后指标。严禁查看 Eval。
+只在 Dev（`--split dev`）上迭代：每个失败局归入唯一原因类，一次只改一个原因类。迭代产生的新 rollout 同样全部落盘。严禁查看 Eval。
 
-## 7. 官方盲测出表（Eval `0..9`，只跑一次）
+## 6. 官方盲测出表（只跑一次）
 
 ```bash
 scripts/run_libero_pro.sh closed_loop --track main --mode dual --split eval \
-  --adapter "$CHECKPOINT_DIR/code_lora_libero_pro/adapter" --router <你的路由器头> \
-  --output "$RUN_DIR/eval_main"
+  --adapter "$CHECKPOINT_DIR/code_lora_libero_pro/adapter" --router <冻结的路由器头> --output "$RUN_DIR/eval_main"
 ```
 
-单趟结算全部 10 个 lambda Pareto 点（技巧 1），按 `.agent/REPORT_TEMPLATE_AND_PR_GUIDE.md` 生成
-`reports/LIBERO_PRO_OFFICIAL.md`：2×2 配对列联表 + 双侧 Exact McNemar p 值 + 10,000 次 Paired Bootstrap 95% CI、
-10 点 Success–Latency Pareto 表、逐扰动类别明细、System 2 原语调用分布、`table_repaired` 与半空交接对比、
-20 例坏例视频解剖与失败归因表。可选：用 `--track pi_ablation` 复跑一份跨动作头消融。
+单趟结算全部 10 个 lambda Pareto 点。可选：`--track pi_ablation` 复跑跨动作头消融。最后对整个数据目录执行
+`build` + `verify`。
 
-## 8. 提交
+## 7. 交付（唯一需要汇报的内容）
+
+按 `.agent/REPORT_TEMPLATE_AND_PR_GUIDE.md` 生成 `reports/LIBERO_PRO_OFFICIAL.md`，提交到 `exp/libero-pro`：
 
 ```bash
 export CUDA_VISIBLE_DEVICES=""
 pytest -q && python -m fermata.audit.static_compliance --no-write
-git add reports/ scripts/ benchmarks/ tests/   # 只提交报告与通用补丁，绝不提交权重 / 轨迹 / 日志
-git commit -m "exp(libero-pro): official eval report and generic harness patches"
-git push origin exp/libero-pro                 # 不推 main，不打 tag
+git add reports/ scripts/ benchmarks/ tests/
+git commit -m "exp(libero-pro): official evaluation report"
+git push origin exp/libero-pro
 ```
 
-最后用中文汇报：所有 Gate 与 6-check 结果、Eval 主表、与纯 S1 的配对显著性、主要失败原因，以及哪些
-通用补丁值得合并回 `main`。
+最后只用中文汇报一次：最终主表、与纯 S1 的配对显著性、10 点 Pareto、主要失败原因、数据目录路径与 MANIFEST 摘要
+（文件数、总大小、`verify` 结果）。

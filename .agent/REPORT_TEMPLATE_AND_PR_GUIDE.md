@@ -1,11 +1,14 @@
 # 论文级交付模板与分支提交规范
 
+> 最终报告是唯一需要交付的内容；中间结果（预检、冒烟、迭代记录）只留在数据目录和审计 JSON 中。
+
 ## 一、交付文件清单
 
 | 文件 | 内容 |
 | :--- | :--- |
 | `reports/LIBERO_PRO_OFFICIAL.md` 或 `reports/LIBERO_PLUS_OFFICIAL.md` | 主报告（结构见下文第二节） |
-| `reports/audit_gate0_and_overlap.json` | Gate 0（`max_abs_diff == 0.0`）、Gate A / C、6-check（全部 `== 0`）、静态审计结果、底座文件与 sha256 |
+| `reports/audit_gate0_and_overlap.json` | 从数据目录 `meta/` 复制：Gate 0（`max_abs_diff == 0.0`）、隔离核验、6-check（全部 `== 0`）、静态审计结果、底座文件与 sha256 |
+| `reports/data_manifest_summary.json` | 每个数据目录的 `MANIFEST.json` 摘要（`num_files`、`total_bytes`、`updated_utc`、`verify` 结果），供云同步核对 |
 | `reports/tables/*.csv` | 每张表对应的原始 CSV（逐局配对结果，可复算所有统计量） |
 | `reports/failure_cases.md` | 20 例失败归因表（视频本身不进 Git，只写相对路径与 sha256） |
 
@@ -39,7 +42,7 @@
 
 ## 四、分支与提交规范
 
-* 斌斌：分支 `exp/libero-pro`；周睿：分支 `exp/libero-plus`。**不要直接推 `main`，不要强推，不要打任何 Git Tag。**
+* LIBERO-Pro：分支 `exp/libero-pro`；LIBERO-Plus：分支 `exp/libero-plus`。**不要直接推 `main`，不要强推，不要打任何 Git Tag。**
 * 只提交：`reports/`、通用脚本 / 补丁（`scripts/`、`benchmarks/`、`fermata/`）、对应单测（`tests/`）。
   不提交权重、轨迹、`*.h5` / `*.pkl` / `*.pt` / `*.safetensors`、日志、视频。
 * 通用补丁不得包含任务名分支、私人路径、主机名、端口或密钥；提交前必须跑完：
