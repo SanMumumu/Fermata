@@ -23,8 +23,38 @@ import numpy as np
 from fermata.backbones import create_backbone_adapter
 from fermata.core.memory import HierarchicalMemoryState, format_unified_lite_harness
 from fermata.core.tools import parse_and_validate_unified_decision
+from fermata.core.rolling_noise import rolling_noise_scope
 from fermata.embodiment import EmbodimentConfig, load_embodiment_config, load_shared_hyperparams
 from fermata.paths import checkpoint_dir
+
+
+def resolve_unnorm_key(preferred: str | None, available: list[str]) -> str | None:
+    """Pick the dataset-statistics key used to un-normalize actions.
+
+    ``preferred`` (from the embodiment binding) wins when the checkpoint has it; a single-key checkpoint
+    falls back to its only key (what the official StarVLA clients do); otherwise fail loudly.
+    """
+    if not available:
+        return preferred
+    if preferred in available:
+        return preferred
+    if len(available) == 1:
+        return available[0]
+    raise ValueError(f"unnorm_key {preferred!r} not in checkpoint statistics {available}; fix the embodiment binding")
+
+
+def resolve_checkpoint_file(path: str | Path) -> str:
+    """A release directory resolves to its newest ``checkpoints/steps_*_pytorch_model.pt``."""
+    p = Path(str(path)).expanduser()
+    if not p.is_dir():
+        return str(p)
+    cands = sorted(
+        list(p.glob("checkpoints/steps_*_pytorch_model.pt")) + list(p.glob("steps_*_pytorch_model.pt")),
+        key=lambda c: int("".join(ch for ch in c.name.split("_")[1] if ch.isdigit()) or 0),
+    )
+    if not cands:
+        raise FileNotFoundError(f"No steps_*_pytorch_model.pt checkpoint found under {p}")
+    return str(cands[-1])
 
 
 class UnifiedDualModePolicy:
@@ -49,7 +79,7 @@ class UnifiedDualModePolicy:
         self.binding = self.embodiment.get_backbone_binding(backbone_key)
         self.backbone_adapter = create_backbone_adapter(self.binding)
 
-        ckpt_path = str(checkpoint) if checkpoint is not None else self.binding.checkpoint_path
+        ckpt_path = resolve_checkpoint_file(checkpoint if checkpoint is not None else self.binding.checkpoint_path)
         vlm_path = str(base_vlm) if base_vlm is not None else os.environ.get(
             "FERMATA_BASE_VLM", str(checkpoint_dir() / "Qwen3-VL-4B-Instruct")
         )
@@ -57,6 +87,9 @@ class UnifiedDualModePolicy:
             ckpt_path,
             use_bf16=True,
             config_overrides=[f"framework.qwenvl.base_vlm={vlm_path}"],
+        )
+        self.unnorm_key = resolve_unnorm_key(
+            self.binding.unnorm_key, list(getattr(self.native, "_available_unnorm_keys", []) or [])
         )
         self.framework = self.native._framework
         self.vlm = self.framework.qwen_vl_interface
@@ -91,7 +124,13 @@ class UnifiedDualModePolicy:
         ]
         if not ordered:
             ordered = [Image.fromarray(np.asarray(v, dtype=np.uint8)) for v in obs.images.values()]
-        return {"image": ordered, "lang": obs.instruction, "state": np.asarray(obs.qpos, dtype=np.float32)}
+        if self.binding.image_size is not None:
+            h, w = self.binding.image_size
+            ordered = [im if im.size == (w, h) else im.resize((w, h), Image.BILINEAR) for im in ordered]
+        example: dict[str, Any] = {"image": ordered, "lang": obs.instruction}
+        if self.binding.pass_state:
+            example["state"] = np.asarray(obs.qpos, dtype=np.float32)
+        return example
 
     def _obs_to_robot_state(self, obs: Any) -> dict[str, Any]:
         state: dict[str, Any] = {}
@@ -113,9 +152,15 @@ class UnifiedDualModePolicy:
         self._last_episode_step = step_now
 
         gate = self.backbone_adapter.act_mode(self.vlm.model) if self.has_adapter else nullcontext()
-        with self.torch.inference_mode(), gate:
+        noise = nullcontext()
+        if self.binding.rolling_noise:
+            extra = getattr(obs, "extra", None) or {}
+            episode_key = str(extra.get("episode_key") or getattr(obs, "instruction", ""))
+            noise = rolling_noise_scope(episode_key, 0, step_now)
+        with self.torch.inference_mode(), gate, noise:
             out = self.native.predict_action(
                 examples=[self._obs_to_example(obs)],
+                unnorm_key=self.unnorm_key,
                 do_sample=False,
                 use_ddim=True,
                 num_ddim_steps=10,

@@ -137,6 +137,12 @@ class BackboneBinding:
     hidden_dim: int
     query_tokens: int
     checkpoint_sha256: str | None = None
+    #: flow-matching heads (PI) must draw their initial noise from the blake2b rolling-noise scope
+    rolling_noise: bool = False
+    #: (H, W) the release was trained / officially evaluated at; images are resized before inference
+    image_size: tuple[int, int] | None = None
+    #: whether the release consumes a proprioceptive ``state`` input (official LIBERO clients send none)
+    pass_state: bool = True
 
 
 @dataclass(frozen=True)
@@ -272,6 +278,9 @@ def load_embodiment_config(name_or_path: str | Path) -> EmbodimentConfig:
             hidden_dim=int(bcfg["hidden_dim"]),
             query_tokens=int(bcfg["query_tokens"]),
             checkpoint_sha256=bcfg.get("checkpoint_sha256"),
+            rolling_noise=bool(bcfg.get("rolling_noise", False)),
+            image_size=tuple(int(v) for v in bcfg["image_size"]) if bcfg.get("image_size") else None,
+            pass_state=bool(bcfg.get("pass_state", True)),
         )
 
     home_q = tuple(float(x) for x in raw["home_qpos"])
