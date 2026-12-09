@@ -117,7 +117,9 @@ LIBERO-Plus via `envs/libero-requirements.txt` plus the matching `libero` fork.
 $CHECKPOINT_DIR/
   Qwen3-VL-4B-Instruct/                     base VLM
   Qwen3-VL-OFT-RoboTwin2-All/               checkpoints/steps_140000_pytorch_model.pt
-  Qwen3-VL-PI-LIBERO-4in1/                  checkpoints/steps_100000_pytorch_model.pt
+  Qwen3-VL-OFT-LIBERO-4in1/                 checkpoints/steps_50000_pytorch_model.pt   (LIBERO-Pro main / LIBERO-Plus Track B)
+  Qwen3-VL-PI-LIBERO-4in1/                  checkpoints/steps_100000_pytorch_model.pt  (LIBERO-Pro PI ablation)
+  VLAct_Qwen3PI_Libero_Plus_Finetune/       checkpoints/steps_*_pytorch_model.pt       (LIBERO-Plus Track A)
   robodojo/plan_a_vlact_oft/                checkpoints/steps_100000_pytorch_model.pt
   robodojo/plan_b_wall_oss/                 checkpoint/ + assets/processor/
   sam3/sam3.pt                              open-vocabulary segmentation for `ground`
@@ -165,27 +167,66 @@ is how benchmarks are evaluated.
 
 ### LIBERO-Pro & LIBERO-Plus (single-arm Franka, `configs/embodiments/franka_libero.yaml`)
 
+Every LIBERO-family runner, monitor, executor and router-feature extractor binds the single-arm
+`franka_libero` embodiment explicitly: 7 public joint positions plus one normalized gripper aperture.
+Nothing falls back to a bimanual embodiment, and the second-arm feature slots are absent rather than
+copied from the first arm.
+
+**Locked evaluation bases** (`configs/libero_checkpoints.yaml`; the launchers refuse forbidden combinations):
+
+| Benchmark | Track | Base (Hugging Face) | Head | Role |
+| :--- | :--- | :--- | :--- | :--- |
+| LIBERO-Pro (`Zxy-MLlab/LIBERO-PRO`, 5 perturbation families, zero-shot) | `main` (default) | `StarVLA/Qwen3-VL-OFT-LIBERO-4in1` | Qwen3-VL-4B + OFT | Only main base. Same architecture as the RoboTwin 2.0 base `Qwen3-VL-OFT-RoboTwin2-All`; trained only on the original LIBERO 4 suites |
+| LIBERO-Pro | `pi_ablation` | `StarVLA/Qwen3-VL-PI-LIBERO-4in1` | PI flow matching + blake2b rolling noise | Optional cross-action-head ablation |
+| LIBERO-Plus (`sylvestf/LIBERO-plus`, 40 tasks x 7 dimensions) | `A` (default) | `StarVLA/VLAct_Qwen3PI_Libero_Plus_Finetune` | PI flow matching + blake2b rolling noise | Leaderboard (SOTA) track |
+| LIBERO-Plus | `B` | `StarVLA/Qwen3-VL-OFT-LIBERO-4in1` | Qwen3-VL-4B + OFT | Isomorphic zero-shot control (paper Fig. 1 protocol) |
+
+> [!WARNING]
+> `VLAct_Qwen3PI_Libero_Plus_Finetune` was fine-tuned on perturbed data. It is **never** valid on
+> LIBERO-Pro, and `benchmarks.libero_pro` rejects it.
+
+**Isolated checkouts.** LIBERO-PRO and LIBERO-plus both ship a top-level `libero` package, and
+LIBERO-plus' `pip install -e .` (`find_packages()`) is broken. Do not install either fork. Instead,
+each launcher puts its own checkout first on `PYTHONPATH` and uses a private `LIBERO_CONFIG_PATH`.
+The LIBERO module is imported dynamically from `--libero-module` / `$FERMATA_LIBERO_MODULE`; the
+legacy `$RUA_LIBERO_MODULE` is also read.
+
 ```bash
-python -m benchmarks.libero_pro.run_counterfactual --num-gpus 4 \
-  --checkpoint "$CHECKPOINT_DIR/Qwen3-VL-PI-LIBERO-4in1/checkpoints/steps_100000_pytorch_model.pt" \
-  --adapter "$CHECKPOINT_DIR/code_lora_libero/adapter" \
-  --router configs/router_head.example.json \
-  --suites libero_spatial libero_goal --init-states 0:50 --output "$RUN_DIR/libero_pro_cf"
+export LIBERO_PRO_ROOT=/path/to/LIBERO-PRO LIBERO_PLUS_ROOT=/path/to/LIBERO-plus
 
-python -m benchmarks.libero_pro.run_closed_loop --num-gpus 8 --mode dual \
-  --checkpoint "$CHECKPOINT_DIR/Qwen3-VL-PI-LIBERO-4in1/checkpoints/steps_100000_pytorch_model.pt" \
-  --adapter "$CHECKPOINT_DIR/code_lora_libero/adapter" \
-  --suites libero_spatial libero_object libero_goal libero_10 \
-  --init-states 0:50 --output "$RUN_DIR/libero_pro_cl"
+scripts/run_libero_pro.sh check       # verify the isolated checkout / config / GPUs before anything else
 
-python -m benchmarks.libero_plus.run_closed_loop --num-gpus 8 --mode dual \
-  --checkpoint "$CHECKPOINT_DIR/Qwen3-VL-PI-LIBERO-4in1/checkpoints/steps_100000_pytorch_model.pt" \
-  --adapter "$CHECKPOINT_DIR/code_lora_libero/adapter" \
-  --suites libero_spatial libero_object libero_goal libero_10 \
-  --init-states 0:50 --output "$RUN_DIR/libero_plus_cl"
+# LIBERO-Pro: five-branch same-state counterfactual (Dev) + closed loop on the official blind split
+scripts/run_libero_pro.sh counterfactual --track main --split dev --adapter "$CHECKPOINT_DIR/code_lora_libero/adapter" \
+  --router configs/router_head.example.json --suites libero_spatial libero_goal --output "$RUN_DIR/libero_pro_cf"
+scripts/run_libero_pro.sh closed_loop --track main --split eval --mode dual --adapter "$CHECKPOINT_DIR/code_lora_libero/adapter" \
+  --suites libero_spatial libero_object libero_goal libero_10 --output "$RUN_DIR/libero_pro_cl"
+
+# LIBERO-Plus: Track A (leaderboard) and Track B (isomorphic zero-shot control)
+scripts/run_libero_plus.sh closed_loop --track A --split eval --mode dual --adapter "$CHECKPOINT_DIR/code_lora_libero_plus/adapter" \
+  --output "$RUN_DIR/libero_plus_A_cl"
+scripts/run_libero_plus.sh closed_loop --track B --split eval --mode dual --adapter "$CHECKPOINT_DIR/code_lora_libero/adapter" \
+  --output "$RUN_DIR/libero_plus_B_cl"
 ```
 
-Set `FERMATA_LIBERO_MODULE` if your installed fork registers a different Python package name.
+**Protocol splits.** `--split` fixes `--init-states` / `--seed`:
+
+* LIBERO-Pro: `train` = 15..49, `dev` = 10..14, `eval` = 0..9 (official blind split), all with seed 7.
+* LIBERO-Plus: `eval` = init index 0, one trial, seed 7 (the official protocol); `train` = init indices 1..49 with
+  seed >= 100.
+
+Without `--split` / `--init-states` the official `eval` split is used, so always pass `--split train` when collecting
+training data.
+
+**Action contract (same as the official StarVLA LIBERO client).** The policy receives two images
+`[agentview, wrist]` flipped by 180° and resized to 224×224, with no `state`. Actions are un-normalized
+with the checkpoint's `unnorm_key`. The gripper output `open_gripper ∈ [0, 1]` is mapped to LIBERO's
+`1 - 2·(g > 0.5)`, and the first 8 steps of every chunk are executed (`FERMATA_LIBERO_EXECUTE_HORIZON`
+overrides this).
+
+The launchers default to GPUs `0-3` / port base `21100` / `/dev/shm/fermata_pro` for LIBERO-Pro and
+GPUs `4-7` / `22100` / `/dev/shm/fermata_plus` for LIBERO-Plus. Override any of them with the
+corresponding environment variable.
 
 ### RoboTwin 2.0 (bimanual Aloha-AgileX, `configs/embodiments/aloha_robotwin.yaml`)
 
@@ -199,14 +240,15 @@ python -m benchmarks.robotwin.run_counterfactual --num-gpus 4 \
   --router configs/router_head.example.json \
   --init-states 0:100 --output "$RUN_DIR/robotwin_cf"
 
-python -m benchmarks.robotwin.run_closed_loop --num-gpus 4 --mode dual --harness-version full \
+python -m benchmarks.robotwin.run_closed_loop --num-gpus 4 --mode dual \
   --checkpoint "$CHECKPOINT_DIR/Qwen3-VL-OFT-RoboTwin2-All/checkpoints/steps_140000_pytorch_model.pt" \
   --adapter "$CHECKPOINT_DIR/code_lora_robotwin/adapter" \
   --init-states 0:100 --output "$RUN_DIR/robotwin_cl"
 ```
 
-`--harness-version` selects `full` (default: metric depth + 3D scene table + 4-hook tool bank),
-`lite`, or `core`.
+`--harness-version` selects `lite` (default), `core`, or `full`. `full` adds metric depth, the 3D
+scene table and the 4-hook tool bank. It is experimental: it needs the perception server wired into
+the adapter and a policy trained on the full-harness protocol.
 
 ### RoboDojo (Dual ARX-X5, `configs/embodiments/arx_robodojo.yaml`)
 

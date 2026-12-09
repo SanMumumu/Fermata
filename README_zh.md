@@ -93,10 +93,18 @@ python -m fermata.audit.static_compliance --no-write     # 或：fermata-audit -
 
 ## 运行基准
 
-* **LIBERO-Pro / LIBERO-Plus**：`python -m benchmarks.libero_pro.run_closed_loop ...` /
-  `python -m benchmarks.libero_plus.run_closed_loop ...`
-* **RoboTwin 2.0**：`python -m benchmarks.robotwin.run_closed_loop --harness-version full ...`
-  （可先启动 `python -m benchmarks.robotwin.serve_perception` 感知服务）
+* **LIBERO-Pro / LIBERO-Plus**：所有 runner、监视器、执行器与路由特征都显式绑定单臂 `franka_libero`
+  构型（7 维关节 + 1 个夹爪开度），不会回退到双臂构型。评测底座锁定在 `configs/libero_checkpoints.yaml`：
+  * LIBERO-Pro：主测底座仅限 `StarVLA/Qwen3-VL-OFT-LIBERO-4in1`（`--track main`）；可选跨动作头消融
+    `StarVLA/Qwen3-VL-PI-LIBERO-4in1`（`--track pi_ablation`，挂载 blake2b 滚动噪声）。**严禁**使用
+    `VLAct_Qwen3PI_Libero_Plus_Finetune`，启动器会直接拒绝。
+  * LIBERO-Plus：Track A（冲榜主底座）为 `StarVLA/VLAct_Qwen3PI_Libero_Plus_Finetune` + blake2b 滚动噪声；
+    Track B（同构 Zero-Shot 对照）为 `StarVLA/Qwen3-VL-OFT-LIBERO-4in1`。
+  * 通过 `scripts/run_libero_pro.sh` / `scripts/run_libero_plus.sh` 启动：各自使用独立的 `PYTHONPATH`
+    与 `LIBERO_CONFIG_PATH`，无需对有缺陷的 `LIBERO-plus` 执行 `pip install -e .`，两个同名 `libero`
+    包也不会互相覆盖。
+* **RoboTwin 2.0**：`python -m benchmarks.robotwin.run_closed_loop ...`（默认 `--harness-version lite`；
+  `full` 为实验选项，需要接入感知服务，并使用按 full 协议训练的策略）
 * **RoboDojo**：`python -m benchmarks.robodojo.serve_perception --port 22200` 与
   `python -m benchmarks.robodojo.serve_policy --port 21400 --checkpoint ... --adapter ... --router-pkl ...`
 
