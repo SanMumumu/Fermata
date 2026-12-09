@@ -61,11 +61,38 @@ short_budget_skip_home_steps: 60
 default_burst_steps: 80
 
 system1_backbones:
-  default: starvla_qwen_pi
+  # Official LIBERO-family evaluation matrix: see configs/libero_checkpoints.yaml (locked per benchmark/track).
+  default: starvla_qwen_oft
   bindings:
+    # LIBERO-Pro main base + LIBERO-Plus Track B: same Qwen3-VL-4B + OFT regression head as the RoboTwin 2.0
+    # main base, trained only on the original LIBERO 4 suites (zero-shot w.r.t. every perturbation).
+    starvla_qwen_oft:
+      family: StarVLA-QwenOFT
+      checkpoint_path: ${CHECKPOINT_DIR}/Qwen3-VL-OFT-LIBERO-4in1/checkpoints/steps_50000_pytorch_model.pt
+      unnorm_key: franka
+      image_size: [224, 224]
+      pass_state: false
+      hidden_dim: 2560
+      query_tokens: 16
+    # Optional LIBERO-Pro cross-action-head ablation (Flow-Matching PI head, same training set).
     starvla_qwen_pi:
       family: StarVLA-QwenPI
       checkpoint_path: ${CHECKPOINT_DIR}/Qwen3-VL-PI-LIBERO-4in1/checkpoints/steps_100000_pytorch_model.pt
-      unnorm_key: libero_4in1
+      unnorm_key: franka
+      image_size: [224, 224]
+      pass_state: false
       hidden_dim: 2560
       query_tokens: 16
+      rolling_noise: true
+    # LIBERO-Plus Track A (leaderboard base): PI head fine-tuned on LIBERO-Plus perturbation data.
+    # NEVER valid on LIBERO-Pro (it has seen perturbed training data). A directory resolves to the
+    # newest checkpoints/steps_*_pytorch_model.pt inside it.
+    starvla_qwen_pi_libero_plus:
+      family: StarVLA-QwenPI
+      checkpoint_path: ${CHECKPOINT_DIR}/VLAct_Qwen3PI_Libero_Plus_Finetune
+      unnorm_key: franka
+      image_size: [224, 224]
+      pass_state: false
+      hidden_dim: 2560
+      query_tokens: 16
+      rolling_noise: true

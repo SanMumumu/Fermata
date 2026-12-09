@@ -1,0 +1,50 @@
+# Locked official evaluation-base matrix for the LIBERO family.
+# Mixing bases across benchmarks breaks the evaluation protocol; the launchers enforce this file
+# (benchmarks/common/libero_protocol.py) and refuse forbidden combinations.
+
+libero_pro:
+  upstream: Zxy-MLlab/LIBERO-PRO
+  protocol: zero-shot under 5 perturbation families (bases trained on the original LIBERO 4 suites only)
+  default_track: main
+  tracks:
+    main:
+      description: >-
+        Only main base. Same Qwen3-VL-4B + OFT regression head as the RoboTwin 2.0 main base
+        (Qwen3-VL-OFT-RoboTwin2-All), trained only on the original LIBERO 4 suites.
+      hf_repo: StarVLA/Qwen3-VL-OFT-LIBERO-4in1
+      backbone: starvla_qwen_oft
+      checkpoint: ${CHECKPOINT_DIR}/Qwen3-VL-OFT-LIBERO-4in1/checkpoints/steps_50000_pytorch_model.pt
+      rolling_noise: false
+    pi_ablation:
+      description: Optional cross-action-head ablation (Flow-Matching PI head, same training set).
+      hf_repo: StarVLA/Qwen3-VL-PI-LIBERO-4in1
+      backbone: starvla_qwen_pi
+      checkpoint: ${CHECKPOINT_DIR}/Qwen3-VL-PI-LIBERO-4in1/checkpoints/steps_100000_pytorch_model.pt
+      rolling_noise: true
+  forbidden_checkpoint_substrings:
+    - Libero_Plus_Finetune
+    - libero_plus_finetune
+    - LIBERO-Plus-Finetune
+
+libero_plus:
+  upstream: sylvestf/LIBERO-plus
+  protocol: 40 tasks x 7 perturbation dimensions; the 2,402 official instances are a read-only blind set
+  default_track: A
+  tracks:
+    A:
+      description: >-
+        Leaderboard (SOTA) main base, run first. Qwen3-VL-4B + PI Flow-Matching head fine-tuned on
+        LIBERO-Plus perturbation data, with blake2b rolling flow noise.
+      hf_repo: StarVLA/VLAct_Qwen3PI_Libero_Plus_Finetune
+      backbone: starvla_qwen_pi_libero_plus
+      checkpoint: ${CHECKPOINT_DIR}/VLAct_Qwen3PI_Libero_Plus_Finetune
+      rolling_noise: true
+    B:
+      description: >-
+        Isomorphic zero-shot control base (paper Fig. 1 protocol, aligned with RoboTwin / LIBERO-Pro):
+        Qwen3-VL-4B + OFT trained only on the original LIBERO 4 suites.
+      hf_repo: StarVLA/Qwen3-VL-OFT-LIBERO-4in1
+      backbone: starvla_qwen_oft
+      checkpoint: ${CHECKPOINT_DIR}/Qwen3-VL-OFT-LIBERO-4in1/checkpoints/steps_50000_pytorch_model.pt
+      rolling_noise: false
+  forbidden_checkpoint_substrings: []
