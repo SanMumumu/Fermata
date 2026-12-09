@@ -44,3 +44,7 @@ __pycache__/
 .ipynb_checkpoints/
 .DS_Store
 core.*
+
+# ---- per-run LIBERO config dirs written by scripts/run_libero_*.sh ----
+configs/libero_pro/
+configs/libero_plus/config.yaml
