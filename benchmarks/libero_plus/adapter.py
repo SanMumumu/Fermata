@@ -1,22 +1,27 @@
-"""LIBERO-Plus adapter: single-arm Franka in MuJoCo, built on :class:`LiberoMujocoAdapter`.
+"""LIBERO-Plus adapter: single-arm Franka (``franka_libero``) in MuJoCo, built on :class:`LiberoMujocoAdapter`.
 
-LIBERO-Plus ships as a drop-in fork of the ``libero`` package, so the base adapter works unchanged;
-only suite enumeration differs.  Pass the perturbation suites you want with ``--suites``
-(names exactly as registered in the installed fork's ``benchmark.get_benchmark_dict()``).
-Override :meth:`make_env` here if your perturbation needs extra constructor arguments.
+Protocol: 40 tasks x 7 perturbation dimensions. ``--track A`` (default, leaderboard):
+``StarVLA/VLAct_Qwen3PI_Libero_Plus_Finetune`` + blake2b rolling noise; ``--track B`` (isomorphic zero-shot
+control): ``StarVLA/Qwen3-VL-OFT-LIBERO-4in1``.
+
+The LIBERO-Plus checkout is isolated from any other ``libero`` package via ``--libero-root`` (or
+``$LIBERO_PLUS_ROOT``) on ``PYTHONPATH`` and a private ``--libero-config-path`` / ``LIBERO_CONFIG_PATH``;
+no ``pip install -e`` of the fork is needed. Pass the suites with ``--suites`` (names exactly as
+registered in the fork's ``benchmark.get_benchmark_dict()``).
 """
 
 from __future__ import annotations
 
-import os
+from benchmarks.common.libero_mujoco import LiberoMujocoAdapter, resolve_libero_module
+from benchmarks.common.libero_protocol import add_libero_args, apply_split, apply_track_defaults, isolate_libero_checkout
 
-from benchmarks.common.libero_mujoco import LiberoMujocoAdapter
-
+BENCHMARK = "libero_plus"
+TRACKS = ("A", "B")
 DEFAULT_SUITES = ("libero_spatial", "libero_object", "libero_goal", "libero_10")
 
 
 class LiberoPlusAdapter(LiberoMujocoAdapter):
-    libero_module = os.environ.get("FERMATA_LIBERO_MODULE", "libero.libero")
+    benchmark = BENCHMARK
 
 
 def add_args(parser) -> None:
@@ -24,7 +29,13 @@ def add_args(parser) -> None:
     g.add_argument("--suites", nargs="+", default=list(DEFAULT_SUITES), help="Registered suite names")
     g.add_argument("--resolution", type=int, default=256)
     g.add_argument("--num-steps-wait", type=int, default=10)
+    add_libero_args(parser, BENCHMARK, TRACKS)
 
 
 def make_env(args) -> LiberoPlusAdapter:
-    return LiberoPlusAdapter(args.suites, resolution=args.resolution, num_steps_wait=args.num_steps_wait)
+    apply_track_defaults(args, BENCHMARK)
+    apply_split(args, BENCHMARK)
+    module = resolve_libero_module(getattr(args, "libero_module", None))
+    isolate_libero_checkout(BENCHMARK, libero_root=getattr(args, "libero_root", None),
+                            config_path=getattr(args, "libero_config_path", None), module=module)
+    return LiberoPlusAdapter(args.suites, resolution=args.resolution, num_steps_wait=args.num_steps_wait, libero_module=module)

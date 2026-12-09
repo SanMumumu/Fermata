@@ -3,10 +3,13 @@
 Example::
 
     python -m benchmarks.libero_pro.run_closed_loop --num-gpus 8 --mode dual \\
-        --checkpoint $CHECKPOINT_DIR/Qwen3-VL-PI-LIBERO-4in1/checkpoints/steps_100000_pytorch_model.pt \\
+        --track main \\
         --adapter $CHECKPOINT_DIR/code_lora_libero/adapter --init-states 0:50 --output runs/libero_pro_closed_loop
 
 Use ``--mode act_only`` (same command) for the ACT-only baseline.
+
+``--checkpoint`` / ``--backbone`` default to the locked base of ``--track`` (configs/libero_checkpoints.yaml).
+Launch through ``scripts/run_libero_pro.sh`` to isolate the checkout via PYTHONPATH + LIBERO_CONFIG_PATH.
 """
 
 from benchmarks.common.runner import closed_loop_main

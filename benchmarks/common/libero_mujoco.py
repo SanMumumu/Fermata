@@ -4,6 +4,12 @@ Shared by :mod:`benchmarks.libero_pro` and :mod:`benchmarks.libero_plus`.  Subcl
 choose how suites/tasks are enumerated (``benchmark_module`` / ``suite_names``) and may
 override :meth:`make_env` for benchmark-specific perturbations.
 
+* Embodiment: always the single-arm ``franka_libero`` config (7 public joint positions + one normalized
+  gripper aperture). The monitor, executor and router features bind to it explicitly; nothing ever falls
+  back to a bimanual embodiment or duplicates the single arm into left/right slots.
+* The LIBERO package is imported lazily and dynamically from ``libero_module`` (``--libero-module`` /
+  ``$FERMATA_LIBERO_MODULE``, legacy ``$RUA_LIBERO_MODULE``), so LIBERO-Pro and LIBERO-Plus checkouts can
+  be isolated through ``PYTHONPATH`` + ``LIBERO_CONFIG_PATH`` (see :mod:`benchmarks.common.libero_protocol`).
 * Snapshot / restore uses ``sim.get_state().flatten()`` -> ``set_state_from_flattened`` (bit-exact).
 * Agent mode executes the harness tool vocabulary (``move``/``move_to``/``gripper``/``grasp_3d``/
   ``place_3d``/``nudge_3d``/``return_act``) with OSC_POSE delta control from public
@@ -22,36 +28,41 @@ from benchmarks.common.adapter import PublicObservation, SimEnvAdapter
 from fermata.core.compute_sandbox import run_safe_compute
 from fermata.core.tools import canonicalize_legacy_tool_call
 from fermata.embodiment import load_embodiment_config, load_shared_hyperparams
+from fermata.paths import env as fermata_env
 
+DEFAULT_LIBERO_MODULE = "libero.libero"
+LIBERO_EMBODIMENT_ID = "franka_libero"
 MAX_STEPS = {"libero_spatial": 220, "libero_object": 280, "libero_goal": 300, "libero_10": 520, "libero_90": 400}
 
 
 class LiberoMujocoAdapter(SimEnvAdapter):
     arms = ("arm",)
     chunk_steps = 8
-    #: python module exposing ``benchmark`` + ``get_libero_path`` (LIBERO API)
-    libero_module = "libero.libero"
+    #: single-arm Franka embodiment shared by LIBERO, LIBERO-Pro and LIBERO-Plus
+    embodiment_id = LIBERO_EMBODIMENT_ID
+    #: python module exposing ``benchmark`` + ``envs`` + ``get_libero_path`` (LIBERO API); ``None`` means
+    #: ``$FERMATA_LIBERO_MODULE`` (legacy ``$RUA_LIBERO_MODULE``) or ``libero.libero``
+    libero_module: str | None = None
     #: OSC_POSE delta scale: one unit of action moves ~ this many metres per control step
     osc_pos_scale_m = 0.015
     camera_names = ("agentview_image", "robot0_eye_in_hand_image")
 
     def __init__(self, suites: list[str], resolution: int = 256, num_steps_wait: int = 10,
-                 grounder: Callable[[PublicObservation, list[str]], dict[str, Any]] | None = None) -> None:
-        self.embodiment = load_embodiment_config("franka_libero")
+                 grounder: Callable[[PublicObservation, list[str]], dict[str, Any]] | None = None,
+                 libero_module: str | None = None) -> None:
+        self.embodiment = load_embodiment_config(self.embodiment_id)
+        if len(self.embodiment.arms) != 1:
+            raise ValueError(f"LIBERO adapters require a single-arm embodiment, got {self.embodiment.embodiment_id}")
         self.hyperparams = load_shared_hyperparams()
-        self.lib = importlib.import_module(self.libero_module)
-        self.bench = importlib.import_module(self.libero_module + ".benchmark")
-        self.suites = suites
+        self.libero_module = resolve_libero_module(libero_module or type(self).libero_module)
+        self.lib = None
+        self.bench = None
+        self.suites = list(suites)
         self.resolution = resolution
         self.num_steps_wait = num_steps_wait
         self.grounder = grounder
         self._tasks: dict[str, tuple[str, int]] = {}
         self._suite_objs: dict[str, Any] = {}
-        for suite in suites:
-            s = self.bench.get_benchmark_dict()[suite]()
-            self._suite_objs[suite] = s
-            for tid in range(s.n_tasks):
-                self._tasks[f"{suite}/{tid}"] = (suite, tid)
         self.env = None
         self.obs = None
         self.t = 0
@@ -59,15 +70,34 @@ class LiberoMujocoAdapter(SimEnvAdapter):
         self.instruction = ""
         self.home_eef = None
 
+    def execute_horizon(self) -> int:
+        """Steps executed per policy query (default 8; ``$FERMATA_LIBERO_EXECUTE_HORIZON`` overrides)."""
+        return int(os.environ.get("FERMATA_LIBERO_EXECUTE_HORIZON", self.chunk_steps))
+
+    # ---------------- lazy LIBERO loading ----------------
+    def _ensure_loaded(self) -> None:
+        if self.bench is not None:
+            return
+        self.lib = importlib.import_module(self.libero_module)
+        self.bench = importlib.import_module(self.libero_module + ".benchmark")
+        for suite in self.suites:
+            s = self.bench.get_benchmark_dict()[suite]()
+            self._suite_objs[suite] = s
+            for tid in range(s.n_tasks):
+                self._tasks[f"{suite}/{tid}"] = (suite, tid)
+
     # ---------------- episode control ----------------
     def task_names(self) -> list[str]:
+        self._ensure_loaded()
         return list(self._tasks)
 
     def num_init_states(self, task: str) -> int:
+        self._ensure_loaded()
         suite, tid = self._tasks[task]
         return len(self._suite_objs[suite].get_task_init_states(tid))
 
     def max_steps(self, task: str) -> int:
+        self._ensure_loaded()
         suite = self._tasks[task][0]
         for prefix, n in MAX_STEPS.items():
             if suite.startswith(prefix):
@@ -75,7 +105,9 @@ class LiberoMujocoAdapter(SimEnvAdapter):
         return int(os.environ.get("FERMATA_LIBERO_MAX_STEPS", 400))
 
     def make_env(self, suite: str, tid: int, seed: int):
-        from libero.libero.envs import OffScreenRenderEnv
+        self._ensure_loaded()
+        envs_mod = importlib.import_module(self.libero_module + ".envs")
+        OffScreenRenderEnv = getattr(envs_mod, "OffScreenRenderEnv")
 
         task = self._suite_objs[suite].get_task(tid)
         bddl = os.path.join(self.lib.get_libero_path("bddl_files"), task.problem_folder, task.bddl_file)
@@ -84,7 +116,9 @@ class LiberoMujocoAdapter(SimEnvAdapter):
         return env, task.language
 
     def reset(self, task: str, init_state: int, seed: int = 0) -> PublicObservation:
+        self._ensure_loaded()
         suite, tid = self._tasks[task]
+        self.episode_key = f"{task}/{int(init_state)}/{int(seed)}"
         if self.env is None or self.task != task:
             if self.env is not None:
                 self.env.close()
@@ -109,7 +143,8 @@ class LiberoMujocoAdapter(SimEnvAdapter):
     def public_observation(self, substeps: list | None = None) -> PublicObservation:
         images = {c: np.ascontiguousarray(self.obs[c][::-1, ::-1]) for c in self.camera_names if c in self.obs}
         qpos, ee, grip = self._public(self.obs)
-        extra = {"eef_quat": np.asarray(self.obs["robot0_eef_quat"], dtype=float)}
+        extra = {"eef_quat": np.asarray(self.obs["robot0_eef_quat"], dtype=float),
+                 "episode_key": getattr(self, "episode_key", None)}
         if substeps:
             extra["substeps"] = substeps
         return PublicObservation(images=images, instruction=self.instruction, qpos=qpos, ee_xyz_m=ee,
@@ -121,9 +156,10 @@ class LiberoMujocoAdapter(SimEnvAdapter):
         self.t += 1
 
     def step_action_chunk(self, chunk: np.ndarray) -> PublicObservation:
+        """Execute a **policy-space** action chunk (StarVLA convention, see :func:`policy_chunk_to_env`)."""
         subs = []
         horizon = self.max_steps(self.task)
-        for a in np.asarray(chunk, dtype=float):
+        for a in policy_chunk_to_env(chunk, execute_horizon=self.execute_horizon()):
             if self._done or self.t >= horizon:
                 break
             self._step(a)
@@ -171,7 +207,7 @@ class LiberoMujocoAdapter(SimEnvAdapter):
 
     def execute_agent_decision(self, decision: dict[str, Any], budget_steps: int) -> dict[str, Any]:
         """Execute canonical 8-tool `fermata` decisions (with lossless legacy canonicalization)."""
-        emb = getattr(self, "embodiment", None) or load_embodiment_config("franka_libero")
+        emb = self.embodiment
         used, receipts, ret = 0, [], False
         handoff_mode = "canonical_home"
         canon_calls: list[dict[str, Any]] = []
@@ -285,3 +321,26 @@ class LiberoMujocoAdapter(SimEnvAdapter):
     def close(self) -> None:
         if self.env is not None:
             self.env.close()
+
+
+def resolve_libero_module(explicit: str | None = None) -> str:
+    """``explicit`` > ``$FERMATA_LIBERO_MODULE`` > legacy ``$RUA_LIBERO_MODULE`` > ``libero.libero``."""
+    return str(explicit or fermata_env("LIBERO_MODULE", DEFAULT_LIBERO_MODULE) or DEFAULT_LIBERO_MODULE)
+
+
+def policy_chunk_to_env(chunk: np.ndarray, *, execute_horizon: int | None = None) -> np.ndarray:
+    """Map a StarVLA LIBERO action chunk to LIBERO env actions (same as the official StarVLA client).
+
+    Policy space: ``[dx, dy, dz, droll, dpitch, dyaw, open_gripper]`` already un-normalized, with
+    ``open_gripper`` in ``[0, 1]`` (1 = open). LIBERO expects the gripper as ``-1`` (open) / ``+1`` (close),
+    hence ``g_env = 1 - 2 * (open_gripper > 0.5)``. Only the first ``execute_horizon`` steps are kept.
+    """
+    arr = np.array(chunk, dtype=np.float64, copy=True)
+    if arr.ndim == 1:
+        arr = arr[None]
+    if arr.shape[-1] != 7:
+        raise ValueError(f"LIBERO expects 7-D actions (6 deltas + gripper), got shape {arr.shape}")
+    if execute_horizon is not None and execute_horizon > 0:
+        arr = arr[: int(execute_horizon)]
+    arr[:, 6] = 1.0 - 2.0 * (arr[:, 6] > 0.5)
+    return arr

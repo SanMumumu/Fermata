@@ -3,9 +3,12 @@
 Example::
 
     python -m benchmarks.libero_plus.run_counterfactual --num-gpus 4 \\
-        --checkpoint $CHECKPOINT_DIR/Qwen3-VL-PI-LIBERO-4in1/checkpoints/steps_100000_pytorch_model.pt \\
+        --track A \\
         --adapter $CHECKPOINT_DIR/code_lora_libero/adapter --router configs/router_head.example.json \\
         --suites libero_spatial libero_goal --init-states 0:50 --output runs/libero_plus_counterfactual
+
+``--checkpoint`` / ``--backbone`` default to the locked base of ``--track`` (configs/libero_checkpoints.yaml).
+Launch through ``scripts/run_libero_plus.sh`` to isolate the checkout via PYTHONPATH + LIBERO_CONFIG_PATH.
 """
 
 from benchmarks.common.runner import counterfactual_main
