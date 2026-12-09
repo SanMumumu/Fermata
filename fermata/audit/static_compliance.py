@@ -98,6 +98,17 @@ EXPECTED_BENCHMARKS: frozenset[str] = frozenset(
 )
 
 
+def is_core_path(rel_path: str | Path) -> bool:
+    """True for files under a ``core/`` package, independent of the host path separator."""
+    text = str(rel_path).replace("\\", "/")
+    return "/core/" in "/" + Path(text).as_posix().lstrip("/")
+
+
+def is_offline_reference_path(rel_path: str | Path) -> bool:
+    text = Path(str(rel_path).replace("\\", "/")).as_posix()
+    return any(text.startswith(scope) for scope in OFFLINE_REFERENCE_SCOPES)
+
+
 def load_dynamic_forbidden_task_catalog(
     *,
     robotwin_dev_manifest: Path | None = None,
@@ -290,15 +301,15 @@ def run_full_static_compliance_audit(
     offline_reference_files: list[str] = []
 
     for py_file in sorted(src_root.rglob("*.py")):
-        rel = str(py_file.relative_to(root))
+        rel = Path(py_file.relative_to(root)).as_posix()
         # Exempt the auditor definition file itself from matching its own forbidden-symbol constants
         if rel.endswith("audit/static_compliance.py"):
             continue
-        if any(rel.startswith(scope) for scope in OFFLINE_REFERENCE_SCOPES):
+        if is_offline_reference_path(rel):
             offline_reference_files.append(rel)
             continue
         files_scanned += 1
-        is_core = "/core/" in f"/{rel}"
+        is_core = is_core_path(rel)
         if is_core:
             core_files_scanned += 1
         code = py_file.read_text(encoding="utf-8")
@@ -314,7 +325,7 @@ def run_full_static_compliance_audit(
 
     for yml_file in sorted(cfg_root.rglob("*.yaml")):
         yaml_files_scanned += 1
-        rel = str(yml_file.relative_to(root))
+        rel = Path(yml_file.relative_to(root)).as_posix()
         parsed = yaml.safe_load(yml_file.read_text(encoding="utf-8"))
         _scan_yaml_strings(parsed, rel, lowered_tasks, hack_violations)
 

@@ -92,3 +92,29 @@ task_weights:
     )
     with pytest.raises(ValueError, match="Forbidden algorithm/task tuning keys"):
         load_embodiment_config(bad_yaml)
+
+
+def test_core_path_matching_is_separator_independent() -> None:
+    from fermata.audit.static_compliance import is_core_path, is_offline_reference_path
+
+    assert is_core_path("fermata/core/router.py")
+    assert is_core_path("fermata\\core\\router.py")  # Windows separators
+    assert is_core_path(Path("fermata") / "core" / "monitor.py")
+    assert not is_core_path("fermata\\harness\\robotwin\\router.py")
+    assert not is_core_path("fermata/corex/router.py")
+    assert is_offline_reference_path("fermata\\sim\\robotwin\\collect.py")
+    assert not is_offline_reference_path("fermata\\harness\\robodojo\\router.py")
+
+
+def test_module_entry_point_has_no_runpy_warning() -> None:
+    import os
+    import subprocess
+    import sys
+
+    env = dict(os.environ, CUDA_VISIBLE_DEVICES="")
+    proc = subprocess.run(
+        [sys.executable, "-W", "error::RuntimeWarning", "-m", "fermata.audit.static_compliance", "--no-write"],
+        capture_output=True, text=True, env=env, cwd=str(Path(__file__).resolve().parents[1]), timeout=300,
+    )
+    assert "RuntimeWarning" not in proc.stderr, proc.stderr[-2000:]
+    assert proc.returncode == 0, proc.stderr[-2000:]
