@@ -38,7 +38,7 @@ class PublicObservation:
 
 
 class SimEnvAdapter(abc.ABC):
-    """Minimal interface between a simulator and the RUA dual-mode stack."""
+    """Minimal interface between a simulator and the Fermata dual-mode stack."""
 
     #: arm names in robot order, e.g. ("left", "right") for RoboTwin or ("arm",) for LIBERO.
     arms: tuple[str, ...] = ("arm",)

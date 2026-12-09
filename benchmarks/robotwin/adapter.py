@@ -1,4 +1,4 @@
-"""RoboTwin 2.0 (SAPIEN, bimanual ALOHA-AgileX) adapter for the RUA dual-mode benchmarks.
+"""RoboTwin 2.0 (SAPIEN, bimanual ALOHA-AgileX) adapter for the Fermata dual-mode benchmarks.
 
 Requires a RoboTwin 2.0 checkout at ``$ROBOTWIN_ROOT`` and its simulator environment.
 State forking uses deterministic replay (reset seed + replay of every executed joint
@@ -26,8 +26,8 @@ class RoboTwinAdapter(SimEnvAdapter):
 
     def __init__(self, tasks: list[str] | None = None, setting: str = "demo_randomized",
                  num_init_states: int = 100, seed_offset: int = 100000, step_limit: int | None = None,
-                 harness_version: str = "v2_3") -> None:
-        from rua_dualmode.sim.robotwin.collect import CFG
+                 harness_version: str = "full") -> None:
+        from fermata.sim.robotwin.collect import CFG
 
         self.cfg = CFG
         self.setting = setting
@@ -57,7 +57,7 @@ class RoboTwinAdapter(SimEnvAdapter):
 
     def _make(self, task: str, seed: int) -> None:
         import torch
-        from rua_dualmode.sim.robotwin.collect import task_config
+        from fermata.sim.robotwin.collect import task_config
 
         if self.env is not None:
             try:
@@ -96,9 +96,9 @@ class RoboTwinAdapter(SimEnvAdapter):
             return task.replace("_", " ")
 
     def public_observation(self, substeps: list | None = None) -> PublicObservation:
-        from rua_dualmode.harness.executor import public_observe_v21
+        from fermata.harness.executor import public_observe_core
 
-        snap = public_observe_v21(self.env)
+        snap = public_observe_core(self.env)
         r = snap["robot"]
         ee = {a: np.asarray(r[f"{a}_ee_xyz_mm"], dtype=float) / 1000.0 for a in self.arms}
         grip = {a: float(r[f"{a}_gripper_aperture"]) for a in self.arms}
@@ -110,7 +110,7 @@ class RoboTwinAdapter(SimEnvAdapter):
                                  step=int(self.env.take_action_cnt), extra=extra)
 
     def _substep(self) -> tuple:
-        from rua_dualmode.sim.robotwin.public_observation import robot_measurements
+        from fermata.sim.robotwin.public_observation import robot_measurements
 
         m = robot_measurements(self.env.robot)
         ee = {a: np.asarray(self.env.get_arm_pose(a), dtype=float)[:3] for a in self.arms}
@@ -145,29 +145,36 @@ class RoboTwinAdapter(SimEnvAdapter):
 
     # ---------------- agent mode ----------------
     def _executor(self, budget: int):
-        from rua_dualmode.sim.robotwin.native_executor import NativeExecutor
+        from fermata.sim.robotwin.native_executor import NativeExecutor
 
         remaining = max(0, int(self.env.step_lim - self.env.take_action_cnt))
         # NativeExecutor.actions records every joint target; we append them to the replay log afterwards.
         return NativeExecutor(self.env, maximum_controls=min(budget, remaining))
 
     def execute_agent_decision(self, decision: dict[str, Any], budget_steps: int) -> dict[str, Any]:
-        from rua_dualmode.harness.guards import LoopGuardStateV21
-        from rua_dualmode.sim.robotwin.native_executor import TaskCompleted
+        from fermata.harness.guards import LoopGuardStateCore
+        from fermata.sim.robotwin.native_executor import TaskCompleted
 
         if "calls" not in decision:
-            if self.harness_version == "v2_3":
-                from rua_dualmode.harness.v2_3.protocol import parse_and_validate_decision_v23 as parse
+            if self.harness_version == "full":
+                from fermata.harness.robotwin.protocol import parse_and_validate_decision as parse
+            elif self.harness_version == "lite":
+                from fermata.harness.lite.protocol import parse_and_validate_decision_lite as parse
             else:
-                from rua_dualmode.harness.protocol import parse_and_validate_decision_v21 as parse
+                from fermata.harness.protocol import parse_and_validate_decision_core as parse
             decision = parse(decision.get("raw", ""), allow_return_act=True)
         native = self._executor(budget_steps)
-        guard = LoopGuardStateV21()
-        if self.harness_version == "v2_3":
-            from rua_dualmode.harness.v2_3.executor import GenericToolExecutorV23 as Tool
+        guard = LoopGuardStateCore()
+        if self.harness_version == "full":
+            from fermata.harness.robotwin.executor import GenericToolExecutor
+
+            tool = GenericToolExecutor(self.env, native, guard, init_qpos=self.init_qpos)
         else:
-            from rua_dualmode.harness.executor import GenericToolExecutorV21 as Tool
-        tool = Tool(self.env, native, guard, None, init_qpos=self.init_qpos)
+            if self.harness_version == "lite":
+                from fermata.harness.lite.executor import GenericToolExecutorLite as Tool
+            else:
+                from fermata.harness.executor import GenericToolExecutorCore as Tool
+            tool = Tool(self.env, native, guard, None, init_qpos=self.init_qpos)
         before = int(self.env.take_action_cnt)
         out: dict[str, Any] = {"return_act": False}
         try:
@@ -183,8 +190,8 @@ class RoboTwinAdapter(SimEnvAdapter):
         return out
 
     def canonical_reset(self, mode: str = "table_repaired") -> dict[str, Any]:
-        from rua_dualmode.harness.handoff import canonical_handoff_reset
-        from rua_dualmode.sim.robotwin.native_executor import TaskCompleted
+        from fermata.harness.handoff import canonical_handoff_reset
+        from fermata.sim.robotwin.native_executor import TaskCompleted
 
         native = self._executor(10 ** 6)
         try:

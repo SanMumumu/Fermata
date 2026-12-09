@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from rua_unified.audit.static_compliance import (
+from fermata.audit.static_compliance import (
     check_source_for_gt_leaks,
     check_source_for_task_hacks,
     run_full_static_compliance_audit,
 )
-from rua_unified.embodiment import load_embodiment_config
+from fermata.embodiment import load_embodiment_config
 
 
 def test_full_repository_passes_static_compliance_audit() -> None:
@@ -68,7 +68,7 @@ def route(benchmark_name, task_name):
 """
     violations = check_source_for_task_hacks(
         bad_core,
-        "rua_unified/core/bad_hack.py",
+        "fermata/core/bad_hack.py",
         forbidden_task_names={"synthetic_alarm_task", "synthetic_mug_task"},
         is_core_file=True,
     )

@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import numpy as np
 
-from rua_unified.core.monitor import (
+from fermata.core.monitor import (
     UniversalKinematicMonitor,
     compute_normalized_chunk_kinematics_8d,
 )
-from rua_unified.core.router import EndogenousStateForkingRouter
-from rua_unified.embodiment import load_embodiment_config
-from rua_unified.scheduler.gpu_isolation_guard import evaluate_gpu_isolation
+from fermata.core.router import EndogenousStateForkingRouter
+from fermata.embodiment import load_embodiment_config
+from fermata.scheduler.gpu_isolation_guard import evaluate_gpu_isolation
 
 
 def test_universal_kinematic_monitor_bimanual_and_single_arm() -> None:
@@ -131,7 +131,7 @@ def test_gpu_isolation_guard_blocks_peer_gpus_and_window_b_sweeps() -> None:
         {"gpu_uuid": "GPU-4", "pid": 4002, "process_name": "python", "used_memory_mib": 18000},
     ]
     ps_c2 = [
-        {"user": "researcher", "pid": 3001, "cmd": "python /opt/rua/daemon/vault_coordinator.py"},
+        {"user": "researcher", "pid": 3001, "cmd": "python /opt/fermata/daemon/vault_coordinator.py"},
         {"user": "researcher", "pid": 3002, "cmd": "python api_collector.py"},
         {"user": "peer_b", "pid": 4001, "cmd": "python exp.py"},
         {"user": "peer_b", "pid": 4002, "cmd": "python exp.py"},

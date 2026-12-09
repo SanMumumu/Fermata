@@ -3,9 +3,9 @@ requires = ["setuptools>=64", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "rua-dualmode"
-version = "0.2.0"
-description = "RUA-DualMode & RUA-Unified: one VLA backbone with zero-drift ACT / Code-Agent dual modes, unified 8-tool LiteHarness, and provably monotone State Forking Router"
+name = "fermata"
+version = "1.0.0"
+description = "Fermata: One-Model Dual-Mode Visuomotor Control and Agentic Recovery — one VLA backbone, zero-drift ACT / Code-Agent dual modes, RGB-only 3D tool harness, and a provably monotone endogenous router across RoboTwin 2.0, RoboDojo and LIBERO"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
@@ -28,15 +28,23 @@ policy = [
   "omegaconf>=2.3",
   "safetensors>=0.4",
 ]
+robodojo = ["msgpack>=1.0", "msgpack-numpy>=0.4.8", "opencv-python>=4.9"]
 robotwin = ["h5py>=3.10", "opencv-python>=4.9", "trimesh>=4.0", "open3d>=0.18"]
 libero = ["robosuite==1.4.0", "mujoco>=3.2", "bddl==1.0.1", "gym==0.25.2", "h5py>=3.10", "opencv-python>=4.9"]
 dev = ["pytest>=7.4"]
 
 [project.urls]
-Repository = "https://github.com/SanMumumu/RUA-DualMode"
+Homepage = "https://github.com/SanMumumu/Fermata"
+Repository = "https://github.com/SanMumumu/Fermata.git"
+
+[project.scripts]
+fermata-audit = "fermata.audit.static_compliance:main"
+fermata-robotwin-perception = "fermata.harness.robotwin.perception_server:main"
+fermata-robodojo-perception = "fermata.harness.robodojo.perception_server:main"
+fermata-robodojo-serve = "fermata.harness.robodojo.dual_server:main"
 
 [tool.setuptools.packages.find]
-include = ["rua_unified*", "rua_dualmode*", "benchmarks*"]
+include = ["fermata*", "benchmarks*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

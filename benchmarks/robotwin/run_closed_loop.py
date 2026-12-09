@@ -18,7 +18,8 @@ def add_args(parser) -> None:
     g.add_argument("--num-init-states", type=int, default=100, help="Registered initial states per task")
     g.add_argument("--seed-offset", type=int, default=100000, help="Simulator seed = offset + init_state + --seed")
     g.add_argument("--step-limit", type=int, default=None)
-    g.add_argument("--harness-version", default="v2_3", choices=("v2_1", "v2_3"))
+    g.add_argument("--harness-version", default="full", choices=("core", "lite", "full"),
+                   help="full = RGB metric depth + pre-grounded 3D scene + 4-hook closed-loop tool bank")
 
 
 def make_env(args) -> RoboTwinAdapter:
@@ -28,4 +29,4 @@ def make_env(args) -> RoboTwinAdapter:
 
 
 if __name__ == "__main__":
-    closed_loop_main(__doc__, make_env, "rua_dualmode.server.policies:robotwin_dual_policy", add_args)
+    closed_loop_main(__doc__, make_env, "fermata.server.policies:robotwin_dual_policy", add_args)

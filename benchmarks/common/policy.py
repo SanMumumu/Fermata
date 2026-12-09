@@ -35,15 +35,15 @@ def load_policy(spec: str, **kwargs: Any) -> DualModePolicy:
 
 
 class KinematicFailureMonitor:
-    """Unified public kinematic failure monitor backed by `rua_unified.core.monitor.UniversalKinematicMonitor`.
+    """Unified public kinematic failure monitor backed by `fermata.core.monitor.UniversalKinematicMonitor`.
 
     Only public proprioception is used (`qpos`, end-effector xyz, normalized gripper aperture).
     Works seamlessly for both single-arm (e.g. Franka LIBERO) and bimanual (ALOHA / ARX-X5) robots.
     """
 
     def __init__(self, step_limit: int, *, embodiment: str | None = None, **monitor_kwargs: Any) -> None:
-        from rua_unified.core.monitor import UniversalKinematicMonitor
-        from rua_unified.embodiment import load_embodiment_config, load_shared_hyperparams
+        from fermata.core.monitor import UniversalKinematicMonitor
+        from fermata.embodiment import load_embodiment_config, load_shared_hyperparams
 
         self.embodiment = load_embodiment_config(embodiment or "aloha_robotwin")
         hp = load_shared_hyperparams()
@@ -83,8 +83,8 @@ class KinematicFailureMonitor:
 class LinearStateForkingRouter:
     """Pre-dispatch router: predicts the Agent-minus-ACT advantage from public monitor features.
 
-    The JSON head is produced by ``python -m rua_dualmode.router.selector`` /
-    ``rua_dualmode.router.online_router_rl`` and holds ``w`` (list), ``b`` (float),
+    The JSON head is produced by ``python -m fermata.router.selector`` /
+    ``fermata.router.online_router_rl`` and holds ``w`` (list), ``b`` (float),
     optional ``mean``/``std`` normalisers and a decision ``threshold``.
     """
 

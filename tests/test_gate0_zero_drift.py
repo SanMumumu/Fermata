@@ -7,7 +7,7 @@ released VLA.  Three levels:
 2. ``test_peft_disable_adapter_is_bit_exact``    -- CPU check on a small transformer with a
    non-zero LoRA: adapter-off output == base output (max |diff| == 0), adapter-on differs.
 3. ``test_gate0_released_checkpoint``           -- opt-in full check on the real StarVLA
-   checkpoint (GPU).  Set ``RUA_GATE0_CHECKPOINT=/path/to/steps_XXXX_pytorch_model.pt``.
+   checkpoint (GPU).  Set ``FERMATA_GATE0_CHECKPOINT=/path/to/steps_XXXX_pytorch_model.pt``.
 
 Run: ``pytest tests/test_gate0_zero_drift.py -v``
 """
@@ -23,7 +23,7 @@ import pytest
 def test_native_forward_enters_disable_adapter() -> None:
     from threading import RLock
 
-    from rua_dualmode.server.native_forward import native_forward
+    from fermata.server.native_forward import native_forward
 
     calls = []
 
@@ -84,14 +84,14 @@ def test_peft_disable_adapter_is_bit_exact() -> None:
     assert torch.equal(enabled, after), "disable_adapter() must restore the adapter on exit"
 
 
-@pytest.mark.skipif(not os.environ.get("RUA_GATE0_CHECKPOINT"), reason="set RUA_GATE0_CHECKPOINT to run")
+@pytest.mark.skipif(not os.environ.get("FERMATA_GATE0_CHECKPOINT"), reason="set FERMATA_GATE0_CHECKPOINT to run")
 def test_gate0_released_checkpoint() -> None:
     torch = pytest.importorskip("torch")
-    from rua_dualmode.server.model_v2 import act_mode, attach_fresh_code_lora, load_model_v2
+    from fermata.server.lora_model import act_mode, attach_fresh_code_lora, load_lora_model
 
     if not torch.cuda.is_available():
         pytest.skip("CUDA required")
-    model, codec, audit = load_model_v2(os.environ["RUA_GATE0_CHECKPOINT"], verify_sha=False)
+    model, codec, audit = load_lora_model(os.environ["FERMATA_GATE0_CHECKPOINT"], verify_sha=False)
     torch.manual_seed(0)
     vlm = model.qwen_vl_interface
     probe = torch.randint(0, 1000, (1, 64), device="cuda")

@@ -19,9 +19,9 @@ from typing import Any, Callable
 import numpy as np
 
 from benchmarks.common.adapter import PublicObservation, SimEnvAdapter
-from rua_unified.core.compute_sandbox import run_safe_compute
-from rua_unified.core.tools import canonicalize_legacy_tool_call
-from rua_unified.embodiment import load_embodiment_config, load_shared_hyperparams
+from fermata.core.compute_sandbox import run_safe_compute
+from fermata.core.tools import canonicalize_legacy_tool_call
+from fermata.embodiment import load_embodiment_config, load_shared_hyperparams
 
 MAX_STEPS = {"libero_spatial": 220, "libero_object": 280, "libero_goal": 300, "libero_10": 520, "libero_90": 400}
 
@@ -72,7 +72,7 @@ class LiberoMujocoAdapter(SimEnvAdapter):
         for prefix, n in MAX_STEPS.items():
             if suite.startswith(prefix):
                 return n
-        return int(os.environ.get("RUA_LIBERO_MAX_STEPS", 400))
+        return int(os.environ.get("FERMATA_LIBERO_MAX_STEPS", 400))
 
     def make_env(self, suite: str, tid: int, seed: int):
         from libero.libero.envs import OffScreenRenderEnv
@@ -170,7 +170,7 @@ class LiberoMujocoAdapter(SimEnvAdapter):
         return 1.0 if self._public(self.obs)[2]["arm"] < 0.5 else -1.0
 
     def execute_agent_decision(self, decision: dict[str, Any], budget_steps: int) -> dict[str, Any]:
-        """Execute canonical 8-tool `rua_unified` decisions (with lossless legacy canonicalization)."""
+        """Execute canonical 8-tool `fermata` decisions (with lossless legacy canonicalization)."""
         emb = getattr(self, "embodiment", None) or load_embodiment_config("franka_libero")
         used, receipts, ret = 0, [], False
         handoff_mode = "canonical_home"

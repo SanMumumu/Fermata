@@ -9,14 +9,14 @@ import pytest
 import torch
 import torch.nn as nn
 
-from rua_unified.backbones import (
+from fermata.backbones import (
     StarVLAQwenOFTAdapter,
     StarVLAQwenPIAdapter,
     WallOSSQwen35MoTAdapter,
     create_backbone_adapter,
     extract_endogenous_query_features,
 )
-from rua_unified.embodiment import list_embodiment_configs, load_embodiment_config
+from fermata.embodiment import list_embodiment_configs, load_embodiment_config
 
 
 class _MockTransformerBlock(nn.Module):
@@ -126,7 +126,7 @@ def test_embodiment_checkpoints_resolve_env_and_skip_when_absent(monkeypatch: py
 
 
 def test_configured_local_checkpoints_exist_when_populated() -> None:
-    from rua_unified.paths import checkpoint_dir
+    from fermata.paths import checkpoint_dir
 
     if not checkpoint_dir().is_dir():
         pytest.skip("Local CHECKPOINT_DIR not populated on this host")

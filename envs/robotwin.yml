@@ -1,4 +1,4 @@
-name: rua-robotwin
+name: fermata-robotwin
 channels: [conda-forge]
 dependencies:
   - python=3.10

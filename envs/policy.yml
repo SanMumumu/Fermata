@@ -1,4 +1,4 @@
-name: rua-policy
+name: fermata-policy
 channels: [conda-forge]
 dependencies:
   - python=3.10

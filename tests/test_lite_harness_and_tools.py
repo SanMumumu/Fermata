@@ -8,17 +8,17 @@ from typing import Any
 import numpy as np
 import pytest
 
-from rua_unified.adapters import LiberoPublicBridge, RoboDojoPublicBridge, RoboTwinPublicBridge
-from rua_unified.core.compute_sandbox import run_safe_compute
-from rua_unified.core.executor import UniversalLiteHarnessExecutor
-from rua_unified.core.memory import HierarchicalMemoryState, crop_zoom_1p8x, format_unified_lite_harness
-from rua_unified.core.tools import (
+from fermata.adapters import LiberoPublicBridge, RoboDojoPublicBridge, RoboTwinPublicBridge
+from fermata.core.compute_sandbox import run_safe_compute
+from fermata.core.executor import UniversalLiteHarnessExecutor
+from fermata.core.memory import HierarchicalMemoryState, crop_zoom_1p8x, format_unified_lite_harness
+from fermata.core.tools import (
     CANONICAL_TOOLS,
     canonicalize_legacy_tool_call,
     parse_and_validate_unified_decision,
     unified_decision_schema,
 )
-from rua_unified.embodiment import load_embodiment_config
+from fermata.embodiment import load_embodiment_config
 
 
 class _RecordingMotionController:

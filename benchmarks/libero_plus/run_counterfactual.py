@@ -1,4 +1,4 @@
-"""Experiment 1 on LIBERO-Plus via unified `rua_unified` zero-tuning runtime (`franka_libero.yaml`).
+"""Experiment 1 on LIBERO-Plus via unified `fermata` zero-tuning runtime (`franka_libero.yaml`).
 
 Example::
 
@@ -12,4 +12,4 @@ from benchmarks.common.runner import counterfactual_main
 from benchmarks.libero_plus.adapter import add_args, make_env
 
 if __name__ == "__main__":
-    counterfactual_main(__doc__, make_env, "rua_unified.runtime:libero_unified_policy", add_args)
+    counterfactual_main(__doc__, make_env, "fermata.runtime:libero_unified_policy", add_args)

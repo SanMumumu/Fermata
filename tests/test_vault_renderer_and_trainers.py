@@ -10,20 +10,20 @@ from PIL import Image
 import pytest
 import torch
 
-from rua_unified.core.data_renderer import (
+from fermata.core.data_renderer import (
     ReadOnlyVaultIngestor,
     ZeroLeakageBlacklist,
     select_unseen_robotwin_test_slice,
 )
-from rua_unified.paths import data_dir
-from rua_unified.core.tools import CANONICAL_TOOLS
-from rua_unified.core.trainer_code_lora import (
+from fermata.paths import data_dir
+from fermata.core.tools import CANONICAL_TOOLS
+from fermata.core.trainer_code_lora import (
     AdaptiveCutpointGRPOScheduler,
     compute_turn_balanced_grpo_loss,
     filter_counterfactual_sft_samples,
 )
-from rua_unified.core.trainer_contact_lora import extract_proprioceptive_contact_segments
-from rua_unified.embodiment import load_embodiment_config
+from fermata.core.trainer_contact_lora import extract_proprioceptive_contact_segments
+from fermata.embodiment import load_embodiment_config
 
 
 def _write_mock_branch(
@@ -98,9 +98,9 @@ def test_synthetic_unseen_robotwin_test_slice_seeds_10_to_19(tmp_path: Path) -> 
             base = t_idx * 1000 + (0 if s_name == "demo_clean" else 500)
             for r in range(25):
                 test_cases.append({"task": f"synthetic_t{t_idx:02d}", "setting": s_name, "seed": 200000 + base + r})
-    p_test = tmp_path / "test_v2_10k.json"
-    p_dev = tmp_path / "dev_v2.json"
-    p_train = tmp_path / "train_v2.json"
+    p_test = tmp_path / "test_10k.json"
+    p_dev = tmp_path / "dev.json"
+    p_train = tmp_path / "train.json"
     p_test.write_text(json.dumps({"cases": test_cases}), encoding="utf-8")
     p_dev.write_text(json.dumps({"cases": [{"task": "synthetic_t00", "setting": "demo_clean", "seed": 100}]}), encoding="utf-8")
     p_train.write_text(json.dumps({"cases": [{"task": "synthetic_t00", "setting": "demo_clean", "seed": 1}]}), encoding="utf-8")
@@ -119,9 +119,9 @@ def test_synthetic_unseen_robotwin_test_slice_seeds_10_to_19(tmp_path: Path) -> 
 
 
 def test_real_readonly_robotwin_unseen_test_slice_when_present() -> None:
-    p_test = data_dir() / "protocols" / "test_v2_10k.json"
+    p_test = data_dir() / "protocols" / "test_10k.json"
     if not p_test.is_file():
-        pytest.skip("Frozen test_v2_10k.json not present in DATA_DIR/protocols")
+        pytest.skip("Frozen test_10k.json not present in DATA_DIR/protocols")
     cases, audit = select_unseen_robotwin_test_slice(seed_rank_start=10, seed_rank_end=20)
     assert len(cases) == 1000
     assert audit["unique_cells"] == 100

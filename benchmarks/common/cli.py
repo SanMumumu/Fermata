@@ -42,10 +42,10 @@ def base_parser(description: str) -> argparse.ArgumentParser:
     g.add_argument("--gpu-ids", default=None, help="Comma separated physical GPU ids (default: 0..num_gpus-1)")
     g.add_argument("--shard", default=None, help=argparse.SUPPRESS)
     m = p.add_argument_group("model")
-    m.add_argument("--checkpoint", type=Path, default=os.environ.get("RUA_CHECKPOINT"),
-                   help="Base VLA checkpoint (ACT mode). Defaults to $RUA_CHECKPOINT")
-    m.add_argument("--adapter", type=Path, default=os.environ.get("RUA_ADAPTER"),
-                   help="Code-LoRA adapter directory (Agent mode). Defaults to $RUA_ADAPTER")
+    m.add_argument("--checkpoint", type=Path, default=os.environ.get("FERMATA_CHECKPOINT"),
+                   help="Base VLA checkpoint (ACT mode). Defaults to $FERMATA_CHECKPOINT")
+    m.add_argument("--adapter", type=Path, default=os.environ.get("FERMATA_ADAPTER"),
+                   help="Code-LoRA adapter directory (Agent mode). Defaults to $FERMATA_ADAPTER")
     m.add_argument("--router", type=Path, default=None, help="State Forking Router head (JSON)")
     m.add_argument("--policy", default=None, help="Override policy factory 'module:callable'")
     e = p.add_argument_group("episodes")

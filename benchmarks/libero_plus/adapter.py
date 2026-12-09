@@ -16,7 +16,7 @@ DEFAULT_SUITES = ("libero_spatial", "libero_object", "libero_goal", "libero_10")
 
 
 class LiberoPlusAdapter(LiberoMujocoAdapter):
-    libero_module = os.environ.get("RUA_LIBERO_MODULE", "libero.libero")
+    libero_module = os.environ.get("FERMATA_LIBERO_MODULE", "libero.libero")
 
 
 def add_args(parser) -> None:
